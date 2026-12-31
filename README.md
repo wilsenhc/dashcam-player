@@ -20,6 +20,28 @@ It may work with other dashcam brands that use the same card layout, but that is
   issues and license.
 - Local-first: no accounts, no cloud services; everything runs on your machine.
 
+## Packages
+
+GitHub Actions builds packages when you publish a GitHub release, push a `v*` tag, or run the
+**Release** workflow manually (Actions → Release → Run workflow). Publishing a release attaches
+the generated packages to that release as assets:
+
+- `.deb` for Ubuntu/Debian (`dashcam-player_<version>_amd64.deb`)
+- `.AppImage` for Ubuntu and other distributions
+- `.dmg` for macOS (untested)
+- `.exe` installer for Windows (untested)
+
+The Linux desktop is the primary, tested platform. macOS and Windows packages are built from the
+same Rune app but have not been tested yet. The `.deb` declares the GStreamer packages as
+dependencies; the AppImage still needs them installed on the system.
+
+To build Linux packages locally, install the pinned Rune CLI and run `rune bundle`:
+
+```sh
+cargo install --git https://github.com/anomalyco/rune --rev 2b12aa6fcc994735b3c1fd2ca646ff4ee2f20c89 rune-cli --locked
+rune bundle --format deb --format appimage
+```
+
 ## Requirements
 
 - Linux desktop (Wayland or X11)
@@ -38,8 +60,9 @@ cargo build --release
 cargo run --release
 ```
 
-`install-desktop.sh` installs `~/.local/share/applications/dashcam-player.desktop` and the hicolor
-icons for the current user, so the dock and app switcher show **Dashcam Player** with its icon.
+`install-desktop.sh` installs `~/.local/share/applications/io.github.wilsenhc.dashcam-player.desktop`
+and the hicolor icons for the current user, so the dock and app switcher show **Dashcam Player**
+with its icon.
 Re-run it if you move the project folder (the entry points at `target/release/dashcam-player`).
 
 Then choose **USB device** or **Folder…** and select a card containing `Normal/`, `Event/` and

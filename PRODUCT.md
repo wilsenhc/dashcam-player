@@ -52,7 +52,8 @@ track, marker, zoom/pan; headless CLI subcommands (`scan`, `nmea`, `position`, `
 
 Constraints: Linux-first; MPEG-TS playback needs GStreamer runtime plugins (`tsdemux` from
 `gstreamer1.0-plugins-bad`, HEVC decoding from `gstreamer1.0-libav`); real dashcam footage is not
-committed to the repository.
+committed to the repository. GitHub Actions packages Linux `.deb`/`.AppImage`, plus macOS `.dmg`
+and Windows `.exe` builds that are untested.
 
 ## Brand Commitments
 

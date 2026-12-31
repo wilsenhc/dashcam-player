@@ -142,7 +142,7 @@ selection, and shows the clip's NMEA telemetry and position on a single OpenStre
 
 ## Out of scope
 
-- Windows/macOS builds and packaging (Linux desktop first; code stays portable where cheap).
+- Tested Windows/macOS support (packages are built on CI but untested; USB detection is Linux-only).
 - Photo editing/export, event bookmarks, clip export/merge, TS→MP4 conversion.
 - Map providers other than OpenStreetMap; search, routing, turn-by-turn.
 - Multi-camera simultaneous playback, thumbnail filmstrips, multi-window.
