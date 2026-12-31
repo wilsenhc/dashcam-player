@@ -1,0 +1,49 @@
+{
+  "schema": "rust-anything/spec-approved@1",
+  "cases": {
+    "nmea-no-fix": {
+      "hash": "f8ffdd41dd26c66075ae61b44a8551fb913950006b7a259f1d58e2c05bc601b8",
+      "at": "2026-12-31T20:30:54Z"
+    },
+    "nmea-parse": {
+      "hash": "c38818e0fce9016dcfb1d96c867292968c7ae8e2d6ced1661338c360eabf61fd",
+      "at": "2026-12-31T20:30:54Z"
+    },
+    "position-bad-duration": {
+      "hash": "dc6d8257404c566b9d81de79b5b6fd96531175821f7a282785b4464ac220789c",
+      "at": "2026-12-31T20:30:54Z"
+    },
+    "position-clamp-end": {
+      "hash": "591923619da64178c009774c9096bb6dc6d22d625501b41a5c0b6f11deaa9d3c",
+      "at": "2026-12-31T20:30:54Z"
+    },
+    "position-mid": {
+      "hash": "f1aba818d771212d23d379b829815a4002c315cf2baab34819568cca3ae155cc",
+      "at": "2026-12-31T20:30:54Z"
+    },
+    "position-start": {
+      "hash": "3d869d9a865a88ee1d91c6fa7b58cfc78b0ca14a1a1d5d546781be4139c1b7ce",
+      "at": "2026-12-31T20:30:54Z"
+    },
+    "scan-card": {
+      "hash": "2eb9bbe461b78d177e12042540bdbaf69fd6ebd95b138e912fbc0b864943a9dc",
+      "at": "2026-12-31T20:30:54Z"
+    },
+    "scan-ch2": {
+      "hash": "34cda218e1b4f1c8d2f03130f8918b4996cd02f82c0bf8474650640f48ca2a72",
+      "at": "2026-12-31T20:30:54Z"
+    },
+    "scan-empty": {
+      "hash": "48368555ac3ec1af8d0f1e69c782b6191e18f93fd533c7f494ed4f306baca9d6",
+      "at": "2026-12-31T20:30:54Z"
+    },
+    "scan-missing": {
+      "hash": "fb13b9c2552eaedcfbc404758a59f6cdeb5f62e21fa58fccfb45bfb48072024c",
+      "at": "2026-12-31T20:30:54Z"
+    },
+    "scan-no-root": {
+      "hash": "f304983eb5aaa79e96644e85cc16dd9538dba32b59d87c1ee0b97410b633912d",
+      "at": "2026-12-31T20:30:54Z"
+    }
+  }
+}

@@ -1,0 +1,5 @@
+bin.name = "dashcam-player"
+args = ["nmea", "Normal/CH1/no-fix.NMEA", "--json"]
+status.code = 1
+fs.base = "card"
+fs.sandbox = true

@@ -1,0 +1,40 @@
+{
+  "fixes": [
+    {
+      "time": "14:10:57",
+      "date": "2026-12-18",
+      "lat": 10.0,
+      "lon": -67.0,
+      "speed_kmh": 18.52,
+      "heading_deg": 90.0,
+      "altitude_m": 100.4,
+      "satellites": 8,
+      "hdop": 0.9,
+      "fix_quality": 1
+    },
+    {
+      "time": "14:10:58",
+      "date": "2026-12-18",
+      "lat": 10.016667,
+      "lon": -67.016667,
+      "speed_kmh": 37.04,
+      "heading_deg": 100.0,
+      "altitude_m": 200.4,
+      "satellites": 9,
+      "hdop": 1.0,
+      "fix_quality": 1
+    },
+    {
+      "time": "14:10:59",
+      "date": "2026-12-18",
+      "lat": 10.033333,
+      "lon": -67.033333,
+      "speed_kmh": 55.56,
+      "heading_deg": 110.0,
+      "altitude_m": 300.4,
+      "satellites": 10,
+      "hdop": 1.1,
+      "fix_quality": 1
+    }
+  ]
+}

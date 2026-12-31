@@ -1,0 +1,15 @@
+[package]
+name = "dashcam-player"
+version = "0.1.0"
+edition = "2024"
+description = "Desktop player for Pelsee dashcam cards"
+license = "MIT"
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "2b12aa6fcc994735b3c1fd2ca646ff4ee2f20c89", features = ["native-file-dialog"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = "2"
+
+[workspace]

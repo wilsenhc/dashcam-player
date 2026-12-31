@@ -1,0 +1,5 @@
+bin.name = "dashcam-player"
+args = ["scan", ".", "--json"]
+status.code = 0
+fs.base = "card"
+fs.sandbox = true

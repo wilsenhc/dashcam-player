@@ -1,0 +1,112 @@
+{
+  "videos": [
+    {
+      "date": "2026-12-21",
+      "clips": [
+        {
+          "name": "REC-20261221-080000",
+          "folder": "normal",
+          "time": "08:00:00",
+          "channels": [
+            "ch1"
+          ],
+          "nmea": [
+            "ch1"
+          ]
+        }
+      ]
+    },
+    {
+      "date": "2026-12-20",
+      "clips": [
+        {
+          "name": "REC-20261220-120000",
+          "folder": "event",
+          "time": "12:00:00",
+          "channels": [
+            "ch1",
+            "ch2"
+          ],
+          "nmea": [
+            "ch1",
+            "ch2"
+          ]
+        }
+      ]
+    },
+    {
+      "date": "2026-12-19",
+      "clips": [
+        {
+          "name": "REC-20261219-090000",
+          "folder": "normal",
+          "time": "09:00:00",
+          "channels": [
+            "ch1",
+            "ch2"
+          ],
+          "nmea": []
+        }
+      ]
+    },
+    {
+      "date": "2026-12-18",
+      "clips": [
+        {
+          "name": "REC-20261218-101053",
+          "folder": "normal",
+          "time": "10:10:53",
+          "channels": [
+            "ch1",
+            "ch2"
+          ],
+          "nmea": [
+            "ch1",
+            "ch2"
+          ]
+        },
+        {
+          "name": "REC-20261218-110116[TLP]",
+          "folder": "normal",
+          "time": "11:01:16",
+          "channels": [
+            "ch1",
+            "ch2"
+          ],
+          "nmea": [
+            "ch1",
+            "ch2"
+          ]
+        }
+      ]
+    }
+  ],
+  "photos": [
+    {
+      "date": "2026-12-20",
+      "photos": [
+        {
+          "name": "IMG-20261220-171252",
+          "time": "17:12:52",
+          "channels": [
+            "ch1",
+            "ch2"
+          ]
+        }
+      ]
+    },
+    {
+      "date": "2026-11-15",
+      "photos": [
+        {
+          "name": "IMG-20261115-181611",
+          "time": "18:16:11",
+          "channels": [
+            "ch1",
+            "ch2"
+          ]
+        }
+      ]
+    }
+  ]
+}

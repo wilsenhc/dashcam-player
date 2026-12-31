@@ -1,0 +1,12 @@
+{
+  "time": "14:10:58",
+  "date": "2026-12-18",
+  "lat": 10.008333,
+  "lon": -67.008333,
+  "speed_kmh": 27.78,
+  "heading_deg": 95.0,
+  "altitude_m": 200.4,
+  "satellites": 9,
+  "hdop": 1.0,
+  "fix_quality": 1
+}
