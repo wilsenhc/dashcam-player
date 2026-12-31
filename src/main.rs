@@ -25,6 +25,8 @@ impl CliError {
 }
 
 fn main() {
+    #[cfg(target_os = "windows")]
+    windows_installer::run();
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() {
         dashcam_player::ui::run();
@@ -38,6 +40,30 @@ fn main() {
     if let Err(err) = dispatch(&args) {
         eprintln!("dashcam-player: {}", err.message);
         std::process::exit(err.code);
+    }
+}
+
+#[cfg(target_os = "windows")]
+mod windows_installer {
+    use rune_update::win_install::{ProductSpec, run_if_asked_with_product};
+
+    pub fn run() {
+        run_if_asked_with_product(
+            || {
+                Some(
+                    ProductSpec::new(
+                        "Dashcam Player",
+                        crate::ui::APP_ID,
+                        "dashcam-player.exe",
+                        env!("CARGO_PKG_VERSION"),
+                    )
+                    .with_folder("Dashcam Player")
+                    .with_publisher("Wilsen Hernández")
+                    .with_homepage("https://github.com/wilsenhc/dashcam-player"),
+                )
+            },
+            || None,
+        );
     }
 }
 
