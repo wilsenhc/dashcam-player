@@ -20,6 +20,10 @@ It may work with other dashcam brands that use the same card layout, but that is
   issues and license.
 - Local-first: no accounts, no cloud services; everything runs on your machine.
 
+## Tested dashcams
+
+- Pelsee S3 Touch
+
 ## Packages
 
 GitHub Actions builds packages when you publish a GitHub release or run the **Release** workflow
