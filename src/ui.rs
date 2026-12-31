@@ -28,6 +28,7 @@ const RIGHT_W: f32 = 404.0;
 const BODY_PAD: f32 = 12.0;
 const BODY_GAP: f32 = 12.0;
 const FS_CONTROLS_TIMEOUT: f64 = 3.0;
+pub const APP_ID: &str = "io.github.wilsenhc.dashcam-player";
 const ABOUT_WINDOW_KEY: &str = "about";
 const REPO_URL: &str = "https://github.com/wilsenhc/dashcam-player";
 const CONTRIBUTORS_URL: &str = "https://github.com/wilsenhc/dashcam-player/graphs/contributors";
@@ -2782,7 +2783,7 @@ fn about_view(s: &State, _cx: &mut Cx<State>) -> El {
 }
 
 pub fn run() {
-    rune::set_app_id("dashcam-player");
+    rune::set_app_id(APP_ID);
     let _ = rune::set_app_icon(include_bytes!("../assets/icon-256.png").to_vec());
     rune::run(AppSpec {
         setup: Some(setup),
