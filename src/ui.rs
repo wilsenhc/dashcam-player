@@ -2752,7 +2752,7 @@ fn about_view(s: &State, _cx: &mut Cx<State>) -> El {
         .child(el().h(8.0))
         .child(text("Dashcam Player").font(name_style).color(t.text))
         .child(
-            text(format!("Version {}", env!("CARGO_PKG_VERSION")))
+            text(env!("DASHCAM_ABOUT_VERSION"))
                 .font(type_::LABEL)
                 .color(t.text_secondary),
         )
