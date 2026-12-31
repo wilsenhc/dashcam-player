@@ -22,9 +22,11 @@ It may work with other dashcam brands that use the same card layout, but that is
 
 ## Packages
 
-GitHub Actions builds packages when you publish a GitHub release, push a `v*` tag, or run the
-**Release** workflow manually (Actions → Release → Run workflow). Publishing a release attaches
-the generated packages to that release as assets:
+GitHub Actions builds packages when you publish a GitHub release or run the **Release** workflow
+manually (Actions → Release → Run workflow). Publishing a release attaches the generated packages
+to that release as assets. To test packaging before publishing a release, run the workflow manually
+from `main`; the packages are uploaded as workflow artifacts. Optionally pass `release_tag` to a
+manual run to attach the artifacts to an existing release.
 
 - `.deb` for Ubuntu/Debian (`dashcam-player_<version>_amd64.deb`)
 - `.AppImage` for Ubuntu and other distributions
