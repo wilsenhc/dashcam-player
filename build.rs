@@ -31,7 +31,7 @@ fn main() {
         git(&["rev-parse", "--short", "HEAD"]),
     ) {
         (Some(_), _) => format!("Version {version}"),
-        (None, Some(hash)) => hash,
+        (None, Some(hash)) => format!("Version {hash}"),
         (None, None) => format!("Version {version}"),
     };
     println!("cargo:rustc-env=DASHCAM_ABOUT_VERSION={label}");

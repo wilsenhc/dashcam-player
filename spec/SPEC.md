@@ -87,8 +87,8 @@ selection, and shows the clip's NMEA telemetry and position on a single OpenStre
   says tiles are offline.
 - **About window**: an **About** button in the toolbar opens a separate window styled like GNOME
   About: app icon, name "Dashcam Player", version (tagged builds show `Version <CARGO_PKG_VERSION>`;
-  untagged builds show the short commit hash; falls back to `CARGO_PKG_VERSION` without git
-  metadata), short description, and link rows (GitHub repository, contributors, issues, MIT
+  untagged builds show `Version <short commit hash>`; falls back to `CARGO_PKG_VERSION` without
+  git metadata), short description, and link rows (GitHub repository, contributors, issues, MIT
   license) plus a Rust/Rune credit.
   Clicking About while it is open focuses the existing window; Esc closes it.
 - **Position mapping**: playback position `t` of duration `d` maps to NMEA index
