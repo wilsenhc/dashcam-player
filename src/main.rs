@@ -53,7 +53,7 @@ mod windows_installer {
                 Some(
                     ProductSpec::new(
                         "Dashcam Player",
-                        crate::ui::APP_ID,
+                        dashcam_player::ui::APP_ID,
                         "dashcam-player.exe",
                         env!("CARGO_PKG_VERSION"),
                     )
