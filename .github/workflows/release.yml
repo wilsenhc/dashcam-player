@@ -1,0 +1,109 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  RUNE_REV: 2b12aa6fcc994735b3c1fd2ca646ff4ee2f20c89
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-linux
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxkbcommon-dev libwayland-dev desktop-file-utils
+      - name: Install Rune CLI
+        run: cargo install --git https://github.com/anomalyco/rune --rev "$RUNE_REV" rune-cli --locked
+      - name: Install appimagetool
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/appimagetool" \
+            https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          echo "APPIMAGETOOL=$RUNNER_TEMP/appimagetool" >> "$GITHUB_ENV"
+          echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
+      - name: Build .deb and .AppImage
+        run: rune bundle --format deb --format appimage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: |
+            target/bundle/*.deb
+            target/bundle/*.AppImage
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-macos
+      - name: Install Rune CLI
+        run: cargo install --git https://github.com/anomalyco/rune --rev "$RUNE_REV" rune-cli --locked
+      - name: Build .dmg
+        run: rune bundle --format dmg --icon assets/icon.icns --category public.app-category.video --copyright "Copyright 2026 Wilsen Hernández"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-package
+          path: target/bundle/*.dmg
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-windows
+      - name: Install Rune CLI
+        run: cargo install --git https://github.com/anomalyco/rune --rev $env:RUNE_REV rune-cli --locked
+      - name: Build .exe installer
+        run: rune bundle --format win-setup
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: target/bundle/*.exe
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'release' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+    needs: [linux, macos, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Attach packages to GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name || github.ref_name }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || \
+            gh release create "$TAG" --title "Dashcam Player $TAG" --generate-notes
+          gh release upload "$TAG" dist/* --clobber

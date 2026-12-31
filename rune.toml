@@ -1,0 +1,31 @@
+[bundle]
+name = "Dashcam Player"
+id = "io.github.wilsenhc.dashcam-player"
+icon = "assets/icon-512.png"
+category = "AudioVideo"
+copyright = "Wilsen Hernández <wilsenh95@gmail.com>"
+min_macos = "13.0"
+
+[bundle.linux]
+icons = [
+  "assets/icon-16.png",
+  "assets/icon-24.png",
+  "assets/icon-32.png",
+  "assets/icon-48.png",
+  "assets/icon-64.png",
+  "assets/icon-128.png",
+  "assets/icon-256.png",
+  "assets/icon-512.png",
+  "assets/icon.svg",
+]
+
+[bundle.deb]
+depends = [
+  "libxkbcommon0",
+  "libwayland-client0",
+  "libvulkan1 | libgl1",
+  "gstreamer1.0-plugins-base",
+  "gstreamer1.0-plugins-bad",
+  "gstreamer1.0-libav",
+]
+recommends = ["gstreamer1.0-plugins-good", "libx11-6"]
