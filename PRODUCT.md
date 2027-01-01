@@ -48,12 +48,15 @@ Confirmed functionality: USB-drive/folder source picker; date-grouped video and 
 filters for date, Event (Saved) only, and TLP (`All` / `Hide TLP` / `TLP only`); single video player
 with 16:9 default area (drag handle for manual height), Previous/Next navigation, Front/Back
 switch, seek bar, mute/volume, full screen (F11/Esc); NMEA telemetry panel; OpenStreetMap map with
-track, marker, zoom/pan; headless CLI subcommands (`scan`, `nmea`, `position`, `devices`).
+track, marker, zoom/pan; **Clip this video** window with a draggable timeline (Start/End range),
+looping preview player, optional privacy blur (draggable/resizable rectangle with adjustable
+strength, default 50%), and ffmpeg export to MP4/MKV/WMV at Original/1440p/1080p/720p/480p with a
+chosen filename and folder; headless CLI subcommands (`scan`, `nmea`, `position`, `devices`).
 
 Constraints: Linux-first; MPEG-TS playback needs GStreamer runtime plugins (`tsdemux` from
-`gstreamer1.0-plugins-bad`, HEVC decoding from `gstreamer1.0-libav`); real dashcam footage is not
-committed to the repository. GitHub Actions packages Linux `.deb`/`.AppImage`, plus macOS `.dmg`
-and Windows `.exe` builds that are untested.
+`gstreamer1.0-plugins-bad`, HEVC decoding from `gstreamer1.0-libav`); clip export needs `ffmpeg` on
+PATH; real dashcam footage is not committed to the repository. GitHub Actions packages Linux
+`.deb`/`.AppImage`, plus macOS `.dmg` and Windows `.exe` builds that are untested.
 
 ## Brand Commitments
 
@@ -76,7 +79,7 @@ repository and is used only for local verification; synthetic fixtures live unde
 2. Plain and predictable: native desktop controls that name their action.
 3. Verification over claims: behavior covered by spec cases and unit tests; compatibility stated
    with honest uncertainty.
-4. Focused scope: review dashcam footage; no editing, exporting or routing.
+4. Focused scope: review dashcam footage and export a selected range; no general editing, merging or routing.
 
 ## Accessibility & Inclusion
 
