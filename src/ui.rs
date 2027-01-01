@@ -7,8 +7,8 @@ use std::time::Duration;
 use rune::tok::{self, Theme, type_};
 use rune::{
     AppSpec, Color, Cursor, Cx, Drag, El, FileDialogOptions, GrowthSpec, Image, ImageCache, Key,
-    KeyEvent, MediaSource, Phase, Pixels, Player, PlayerState, ScrollSpec, SharedWindowSpec,
-    SurfaceFit, TextEdit, TextStyle, Tx, Waker, col, el, row, text, text_input,
+    KeyEvent, Phase, Pixels, Player, PlayerState, ScrollSpec, SharedWindowSpec, SurfaceFit,
+    TextEdit, TextStyle, Tx, Waker, col, el, row, text, text_input,
 };
 
 use crate::clip::{self, ExportFormat, ExportJob, ExportResolution, ExportStatus};
@@ -29,8 +29,10 @@ const RIGHT_W: f32 = 404.0;
 const BODY_PAD: f32 = 12.0;
 const BODY_GAP: f32 = 12.0;
 const FS_CONTROLS_TIMEOUT: f64 = 3.0;
+const PLAYBACK_POLL: Duration = Duration::from_millis(33);
 pub const APP_ID: &str = "io.github.wilsenhc.dashcam-player";
 const ABOUT_WINDOW_KEY: &str = "about";
+const SETTINGS_WINDOW_KEY: &str = "settings";
 const CLIP_WINDOW_KEY: &str = "clip";
 const MIN_CLIP_SEC: f64 = 0.2;
 const REPO_URL: &str = "https://github.com/wilsenhc/dashcam-player";
@@ -97,6 +99,18 @@ fn clip_matches_event_tlp(clip: &scan::Clip, event_only: bool, tlp_filter: TlpFi
         TlpFilter::Only => is_tlp,
     };
     event_ok && tlp_ok
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PreviewQuality {
+    Substream,
+    Main,
+}
+
+impl PreviewQuality {
+    fn uses_substream(self) -> bool {
+        self == PreviewQuality::Substream
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -181,6 +195,7 @@ pub struct State {
     channel_total: usize,
 
     selected_video: Option<ClipRef>,
+    preview_quality: PreviewQuality,
     selected_photo: Option<String>,
     selected_photo_time: Option<String>,
 
@@ -197,6 +212,8 @@ pub struct State {
     usb_panel: bool,
     devices: Vec<Device>,
     about_open: bool,
+    settings_open: bool,
+    settings: crate::settings::Settings,
 
     clip_open: bool,
     clip_source: Option<PathBuf>,
@@ -244,6 +261,9 @@ pub struct State {
     window_w: Cell<f32>,
     window_h: Cell<f32>,
 
+    trim_at: Option<f64>,
+    trim_request: bool,
+
     fullscreen_live: Cell<bool>,
     fs_controls_visible: bool,
     fs_deadline: Option<f64>,
@@ -268,6 +288,7 @@ impl Default for State {
             visible_count: 0,
             channel_total: 0,
             selected_video: None,
+            preview_quality: PreviewQuality::Substream,
             selected_photo: None,
             selected_photo_time: None,
             player: None,
@@ -282,6 +303,8 @@ impl Default for State {
             usb_panel: false,
             devices: Vec::new(),
             about_open: false,
+            settings_open: false,
+            settings: crate::settings::current(),
             clip_open: false,
             clip_source: None,
             clip_title: String::new(),
@@ -323,6 +346,8 @@ impl Default for State {
             resize_start_height: None,
             window_w: Cell::new(1400.0),
             window_h: Cell::new(900.0),
+            trim_at: None,
+            trim_request: false,
             fullscreen_live: Cell::new(false),
             fs_controls_visible: true,
             fs_deadline: None,
@@ -820,7 +845,10 @@ impl State {
             ));
             return false;
         }
-        let player = Player::new(MediaSource::from(video_path));
+        let player = Player::new(crate::mpegts::playback_source(
+            &video_path,
+            self.preview_quality.uses_substream(),
+        ));
         player.set_muted(false);
         if let Some(waker) = &self.waker {
             player.set_waker(waker.clone());
@@ -835,6 +863,10 @@ impl State {
             Some(path) => nmea::parse_file(path).unwrap_or_default(),
             None => Vec::new(),
         };
+        self.photo_image = None;
+        self.photo_ready = false;
+        self.photo_error = None;
+        self.selected_photo = None;
         self.player = Some(player);
         self.selected_video = Some(ClipRef {
             name: name.to_string(),
@@ -860,6 +892,7 @@ impl State {
             self.map_center = (first.lat, first.lon);
         }
         self.map_dirty = true;
+        self.trim_request = true;
         true
     }
 
@@ -892,7 +925,9 @@ impl State {
             self.notice = Some("Image viewer is not ready yet.".to_string());
             return false;
         };
-        let image = cache.load(bytes);
+        // Photos are shown in the center pane; decoding straight to a display-sized raster
+        // avoids keeping a full 2560x1440 RGBA buffer plus its mip chain in memory.
+        let image = cache.load_scaled(bytes, 1280.0, 1.0);
         self.photo_image = Some(image);
         self.photo_ready = false;
         self.photo_error = None;
@@ -962,6 +997,98 @@ impl State {
         }
     }
 
+    fn reload_players(&mut self) {
+        if self.tab == Tab::Videos
+            && self.player.is_some()
+            && let Some(clip) = self.selected_video.clone()
+        {
+            let (was_playing, time, duration) = match &self.player {
+                Some(player) => (
+                    player.is_playing(),
+                    player.time(),
+                    player
+                        .duration()
+                        .filter(|d| *d > 0.0)
+                        .or(self.last_duration),
+                ),
+                None => (false, self.last_time, self.last_duration),
+            };
+            let _ = self.load_clip(
+                &clip.name,
+                &clip.folder,
+                &clip.time,
+                self.channel,
+                time,
+                was_playing,
+                duration,
+            );
+        }
+        if self.clip_open
+            && let Some(source) = self.clip_source.clone()
+            && self.clip_player.is_some()
+        {
+            let (was_playing, time) = match &self.clip_player {
+                Some(player) => (player.is_playing(), player.time()),
+                None => (false, self.clip_time),
+            };
+            let time = if time > 0.0 { time } else { self.clip_time };
+            let player = Player::new(crate::mpegts::playback_source(
+                &source,
+                self.preview_quality.uses_substream(),
+            ));
+            player.set_muted(false);
+            if let Some(waker) = &self.waker {
+                player.set_waker(waker.clone());
+            }
+            if time > 0.0 {
+                player.seek(time);
+            }
+            if was_playing {
+                player.play();
+            }
+            self.clip_player = Some(player);
+            self.clip_time = time;
+            self.clip_playing = was_playing;
+            self.clip_state_key = 255;
+            self.clip_loop_guard = false;
+        }
+    }
+
+    fn set_preview_quality(&mut self, quality: PreviewQuality) {
+        if quality == self.preview_quality {
+            return;
+        }
+        self.preview_quality = quality;
+        self.reload_players();
+    }
+
+    fn toggle_hardware_hevc(&mut self) {
+        self.settings.hardware_hevc = !self.settings.hardware_hevc;
+        let _ = crate::settings::save(&self.settings);
+        crate::gst::set_hardware_hevc(self.settings.hardware_hevc);
+        if self.preview_quality == PreviewQuality::Main {
+            self.reload_players();
+        }
+    }
+
+    fn open_settings(&mut self, tx: &mut Tx) {
+        if self.settings_open {
+            tx.focus_window(SETTINGS_WINDOW_KEY);
+            return;
+        }
+        self.settings_open = true;
+        let spec = SharedWindowSpec::new(
+            SETTINGS_WINDOW_KEY,
+            "Settings",
+            (480.0, 240.0),
+            settings_view,
+        )
+        .min_size((420.0, 220.0))
+        .on_key(settings_on_key)
+        .on_close(|s: &mut State, _: &mut Tx| s.settings_open = false);
+        let _ = tx.open_shared_window(spec);
+    }
+
     fn switch_tab(&mut self, tab: Tab) {
         if tab == self.tab {
             return;
@@ -973,12 +1100,18 @@ impl State {
             if let Some(player) = &self.player {
                 player.pause();
             }
-            if self.selected_photo.is_none()
-                && let Some((name, time)) = self.first_photo_for_channel(self.channel)
-            {
+            if let Some(name) = self.selected_photo.clone() {
+                if self.photo_image.is_none() {
+                    let _ = self.load_photo(&name);
+                }
+            } else if let Some((name, time)) = self.first_photo_for_channel(self.channel) {
                 self.selected_photo_time = Some(time);
                 let _ = self.load_photo(&name);
             }
+        } else {
+            self.photo_image = None;
+            self.photo_ready = false;
+            self.photo_error = None;
         }
         self.rebuild_rows();
     }
@@ -1035,7 +1168,10 @@ impl State {
         if let Some(player) = &self.player {
             player.pause();
         }
-        let player = Player::new(MediaSource::from(video_path.clone()));
+        let player = Player::new(crate::mpegts::playback_source(
+            &video_path,
+            self.preview_quality.uses_substream(),
+        ));
         player.set_muted(false);
         if let Some(waker) = &self.waker {
             player.set_waker(waker.clone());
@@ -1390,7 +1526,7 @@ fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
         }
     }
     if wake_more {
-        tx.wake_after(Duration::from_millis(33));
+        tx.wake_after(PLAYBACK_POLL);
     }
     if !s.fullscreen_live.get() {
         let was_overlay = !s.fs_controls_visible || s.fs_deadline.is_some();
@@ -1450,6 +1586,20 @@ fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
     if s.map_dirty {
         s.render_map();
         changed = true;
+    }
+    if s.trim_request {
+        s.trim_request = false;
+        let playing = s.player.as_ref().is_some_and(|p| p.is_playing());
+        if !playing {
+            s.trim_at = Some(t + 3.6);
+            tx.wake_after(Duration::from_millis(3600));
+        }
+    }
+    if let Some(at) = s.trim_at
+        && t >= at
+    {
+        s.trim_at = None;
+        crate::trim_allocator();
     }
     changed
 }
@@ -1631,6 +1781,9 @@ fn toolbar(s: &State, t: &Theme) -> El {
             t,
             |s, _| s.switch_tab(Tab::Photos),
         ))
+        .child(button("toolbar-settings", "Settings", false, t, |s, tx| {
+            s.open_settings(tx)
+        }))
         .child(button("toolbar-about", "About", false, t, |s, tx| {
             s.open_about(tx)
         }))
@@ -1882,6 +2035,32 @@ fn channel_switch(s: &State, t: &Theme, prefix: &'static str) -> El {
             s.channel == Channel::Ch2,
             t,
             |s, _| s.set_channel(Channel::Ch2),
+        ))
+}
+
+fn preview_quality_switch(s: &State, t: &Theme, prefix: &'static str) -> El {
+    row()
+        .key(format!("{prefix}-quality"))
+        .gap(4.0)
+        .center_y()
+        .child(
+            text("Preview:")
+                .font(type_::SECTION)
+                .color(t.text_secondary),
+        )
+        .child(segment_button(
+            format!("{prefix}-540p"),
+            "540p (fast)",
+            s.preview_quality == PreviewQuality::Substream,
+            t,
+            |s, _| s.set_preview_quality(PreviewQuality::Substream),
+        ))
+        .child(segment_button(
+            format!("{prefix}-full"),
+            "Full",
+            s.preview_quality == PreviewQuality::Main,
+            t,
+            |s, _| s.set_preview_quality(PreviewQuality::Main),
         ))
 }
 
@@ -2461,6 +2640,7 @@ fn center_videos(s: &State, t: &Theme) -> El {
         .child(nav_button("prev-video".to_string(), "Previous", prev, t))
         .child(el().grow(1.0))
         .child(channel_switch(s, t, "channel"))
+        .child(preview_quality_switch(s, t, "preview"))
         .child(el().grow(1.0))
         .child(nav_button("next-video".to_string(), "Next", next, t));
 
@@ -2595,6 +2775,7 @@ fn fullscreen_bar(s: &State, t: &Theme) -> El {
         .child(nav_button("fs-prev".to_string(), "Previous", prev, t))
         .child(nav_button("fs-next".to_string(), "Next", next, t))
         .child(channel_switch(s, t, "fs-channel"))
+        .child(preview_quality_switch(s, t, "fs-preview"))
         .child(button("fs-exit", "Exit fullscreen", false, t, |s, tx| {
             s.exit_fullscreen(tx)
         }))
@@ -3094,6 +3275,92 @@ fn about_view(s: &State, _cx: &mut Cx<State>) -> El {
         )
 }
 
+fn settings_on_key(_s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
+    if matches!(event.key, Key::Escape) {
+        tx.close_window();
+        return true;
+    }
+    false
+}
+
+fn settings_view(s: &State, _cx: &mut Cx<State>) -> El {
+    let t = tok::theme(true);
+    let enabled = s.settings.hardware_hevc;
+    col()
+        .key("settings-root")
+        .w_full()
+        .h_full()
+        .px(24.0)
+        .py(20.0)
+        .gap(14.0)
+        .fill(t.bg)
+        .child(
+            row()
+                .w_full()
+                .justify_between()
+                .center_y()
+                .child(text("Settings").font(type_::TITLE).color(t.text))
+                .child(small_button("settings-close", "Close", &t, |_, tx| {
+                    tx.close_window()
+                })),
+        )
+        .child(
+            row()
+                .w_full()
+                .justify_between()
+                .center_y()
+                .gap(12.0)
+                .child(
+                    col()
+                        .grow(1.0)
+                        .gap(4.0)
+                        .child(
+                            text("Hardware HEVC decoding")
+                                .font(type_::LABEL)
+                                .color(t.text),
+                        )
+                        .child(
+                            text("Uses VA-API hardware decoding for the Full-quality HEVC preview. Turn off if Full preview fails to start.")
+                                .font(type_::SECTION)
+                                .color(t.text_secondary)
+                                .max_lines(4),
+                        ),
+                )
+                .child(
+                    el().key("settings-hardware-hevc")
+                        .role("button")
+                        .label(format!(
+                            "Hardware HEVC decoding: {}",
+                            if enabled { "On" } else { "Off" }
+                        ))
+                        .px(12.0)
+                        .py(6.0)
+                        .radius(6.0)
+                        .fill(if enabled {
+                            tok::accent(0, true)
+                        } else {
+                            t.control_track
+                        })
+                        .hover_fill(if enabled {
+                            tok::accent(0, true)
+                        } else {
+                            t.control_off
+                        })
+                        .on_press(|s: &mut State, _tx: &mut Tx| s.toggle_hardware_hevc())
+                        .child(
+                            text(if enabled { "On" } else { "Off" })
+                                .font(type_::LABEL)
+                                .color(if enabled { Color::WHITE } else { t.text }),
+                        ),
+                ),
+        )
+        .child(
+            text("Changes apply immediately to the current preview.")
+                .font(type_::SECTION)
+                .color(t.text_secondary),
+        )
+}
+
 fn clip_poll(s: &mut State, _t: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
     let mut wake = false;
@@ -3168,7 +3435,7 @@ fn clip_poll(s: &mut State, _t: f64, tx: &mut Tx) -> bool {
         }
     }
     if wake {
-        tx.wake_after(Duration::from_millis(33));
+        tx.wake_after(PLAYBACK_POLL);
     }
     changed
 }
@@ -3883,6 +4150,7 @@ fn clip_view(s: &State, cx: &mut Cx<State>) -> El {
                         .truncate()
                         .grow(1.0),
                 )
+                .child(preview_quality_switch(s, &t, "clip-preview"))
                 .child(button("clip-close", "Close", false, &t, |_, tx| {
                     tx.close_window()
                 })),
@@ -4288,6 +4556,28 @@ mod tests {
         assert!((s.clip_blur_rect.y - 0.05).abs() < 1e-4);
         assert!((s.clip_blur_rect.h - 0.45).abs() < 1e-4);
         assert!((s.clip_blur_rect.x - 0.1).abs() < 0.001);
+    }
+
+    #[test]
+    fn settings_window_opens_once_and_tracks_state() {
+        let mut s = State::default();
+        let mut tx = Tx::default();
+        assert!(!s.settings_open);
+        s.open_settings(&mut tx);
+        assert!(s.settings_open);
+        s.open_settings(&mut tx);
+        assert!(s.settings_open);
+        assert!(s.settings.hardware_hevc);
+    }
+
+    #[test]
+    fn preview_quality_defaults_to_substream_and_switches() {
+        let mut s = State::default();
+        assert_eq!(s.preview_quality, PreviewQuality::Substream);
+        s.set_preview_quality(PreviewQuality::Main);
+        assert_eq!(s.preview_quality, PreviewQuality::Main);
+        s.set_preview_quality(PreviewQuality::Substream);
+        assert_eq!(s.preview_quality, PreviewQuality::Substream);
     }
 
     #[test]

@@ -13,6 +13,8 @@ It may work with other dashcam brands that use the same card layout, but that is
 - Filters: date dropdown, Event (Saved) only, and timelapse `[TLP]` (All / Hide / Only).
 - Single player with Previous/Next, Front (CH1) / Back (CH2) switch, seek bar, mute/volume,
   resizable video area, and full screen (F11; Esc exits).
+- Preview quality switch: **540p (fast)** sub-stream by default, or **Full** quality; a Settings
+  window toggles hardware HEVC decoding (VA-API/NVDEC) for Full preview.
 - Telemetry panel from the clip's `.NMEA` file: time, speed, heading, position, altitude,
   satellites, fix quality/HDOP.
 - OpenStreetMap map with the clip's track and moving position marker (tiles cached locally).

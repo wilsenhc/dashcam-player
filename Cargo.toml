@@ -7,12 +7,36 @@ license = "MIT"
 
 [dependencies]
 image = { version = "0.25", default-features = false, features = ["png"] }
-rune = { git = "https://github.com/anomalyco/rune", rev = "2b12aa6fcc994735b3c1fd2ca646ff4ee2f20c89", features = ["native-file-dialog"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "2b12aa6fcc994735b3c1fd2ca646ff4ee2f20c89", default-features = false, features = [
+    "full-runtime",
+    "desktop-shell",
+    "native-file-dialog",
+    "media",
+    "png",
+    "jpeg",
+    "text-edit",
+    "virtual-list",
+    "a11y-tree",
+    "x11",
+    "retained-paint",
+    "partial-damage",
+    "layer-effects",
+] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ureq = "2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 rune-update = { git = "https://github.com/anomalyco/rune", rev = "2b12aa6fcc994735b3c1fd2ca646ff4ee2f20c89", default-features = false, features = ["win-install"] }
 
 [workspace]
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
