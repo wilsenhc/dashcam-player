@@ -1721,6 +1721,36 @@ fn small_button(
         .child(text(label).font(type_::LABEL).color(t.text))
 }
 
+fn toggle_switch(
+    key: impl Into<String>,
+    label: &'static str,
+    on: bool,
+    t: &Theme,
+    on_toggle: impl Fn(&mut State) + 'static,
+) -> El {
+    let key: String = key.into();
+    let knob = el()
+        .size(18.0, 18.0)
+        .radius(9.0)
+        .fill(t.knob)
+        .absolute(if on { 20.0 } else { 2.0 }, 2.0);
+    el().key(key)
+        .role("switch")
+        .label(label)
+        .checked(on)
+        .focusable(true)
+        .size(40.0, 22.0)
+        .radius(11.0)
+        .fill(if on {
+            tok::accent(0, true)
+        } else {
+            t.control_off
+        })
+        .hover_fill(if on { tok::accent(0, true) } else { t.hover })
+        .on_press(move |s: &mut State, _tx: &mut Tx| on_toggle(s))
+        .child(knob)
+}
+
 fn toolbar(s: &State, t: &Theme) -> El {
     let mut path_el = row().gap(8.0).center_y();
     if let Some(root) = s.root_path() {
@@ -3992,37 +4022,23 @@ fn clip_export_panel(s: &State, t: &Theme) -> El {
     panel = panel
         .child(text("Privacy").font(type_::SECTION).color(t.text_secondary))
         .child(
-            el().key("clip-blur-toggle")
-                .role("button")
-                .label("Blur sensitive info")
-                .px(8.0)
-                .py(5.0)
-                .radius(5.0)
-                .fill(if s.clip_blur_enabled {
-                    tok::accent(0, true).alpha(0.25)
-                } else {
-                    t.control_track
-                })
-                .hover_fill(t.control_off)
-                .on_press(|s: &mut State, _tx: &mut Tx| {
-                    s.clip_blur_enabled = !s.clip_blur_enabled;
-                    if !s.clip_blur_enabled {
-                        s.clip_blur_drag = None;
-                    }
-                })
-                .child(
-                    text(if s.clip_blur_enabled {
-                        "Blur sensitive info: On"
-                    } else {
-                        "Blur sensitive info: Off"
-                    })
-                    .font(type_::LABEL)
-                    .color(if s.clip_blur_enabled {
-                        Color::WHITE
-                    } else {
-                        t.text
-                    }),
-                ),
+            row()
+                .w_full()
+                .justify_between()
+                .center_y()
+                .child(text("Blur sensitive info").font(type_::LABEL).color(t.text))
+                .child(toggle_switch(
+                    "clip-blur-toggle",
+                    "Blur sensitive info",
+                    s.clip_blur_enabled,
+                    t,
+                    |s| {
+                        s.clip_blur_enabled = !s.clip_blur_enabled;
+                        if !s.clip_blur_enabled {
+                            s.clip_blur_drag = None;
+                        }
+                    },
+                )),
         )
         .child(
             row()
