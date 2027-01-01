@@ -1,5 +1,5 @@
-pub mod clip;
 pub mod devices;
+pub mod export_clip;
 pub mod gst;
 pub mod map;
 pub mod mpegts;

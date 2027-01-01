@@ -11,8 +11,8 @@ use rune::{
     TextEdit, TextStyle, Tx, Waker, col, el, row, text, text_input,
 };
 
-use crate::clip::{self, ExportFormat, ExportJob, ExportResolution, ExportStatus};
 use crate::devices::{self, Device};
+use crate::export_clip::{self, ExportFormat, ExportJob, ExportResolution, ExportStatus};
 use crate::map::{self, MAX_ZOOM, MIN_ZOOM, MapShared, MapView};
 use crate::nmea::{self, Fix};
 use crate::scan::{self, ScanResult};
@@ -33,8 +33,8 @@ const PLAYBACK_POLL: Duration = Duration::from_millis(33);
 pub const APP_ID: &str = "io.github.wilsenhc.dashcam-player";
 const ABOUT_WINDOW_KEY: &str = "about";
 const SETTINGS_WINDOW_KEY: &str = "settings";
-const CLIP_WINDOW_KEY: &str = "clip";
-const MIN_CLIP_SEC: f64 = 0.2;
+const EXPORT_CLIP_WINDOW_KEY: &str = "export-clip";
+const MIN_EXPORT_SEC: f64 = 0.2;
 const REPO_URL: &str = "https://github.com/wilsenhc/dashcam-player";
 const CONTRIBUTORS_URL: &str = "https://github.com/wilsenhc/dashcam-player/graphs/contributors";
 const ISSUES_URL: &str = "https://github.com/wilsenhc/dashcam-player/issues";
@@ -114,7 +114,7 @@ impl PreviewQuality {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ClipDragKind {
+enum ExportDragKind {
     Start,
     End,
     Playhead,
@@ -215,31 +215,31 @@ pub struct State {
     settings_open: bool,
     settings: crate::settings::Settings,
 
-    clip_open: bool,
-    clip_source: Option<PathBuf>,
-    clip_title: String,
-    clip_player: Option<Player>,
-    clip_duration: Option<f64>,
-    clip_time: f64,
-    clip_playing: bool,
-    clip_state_key: u8,
-    clip_start: f64,
-    clip_end: f64,
-    clip_drag: Option<ClipDragKind>,
-    clip_loop_guard: bool,
-    clip_name: TextEdit,
-    clip_format: ExportFormat,
-    clip_resolution: ExportResolution,
-    clip_folder: Option<PathBuf>,
-    clip_export: Option<Arc<ExportJob>>,
-    clip_export_progress: f64,
-    clip_notice: Option<String>,
-    clip_notice_is_error: bool,
-    clip_blur_enabled: bool,
-    clip_blur_strength: f32,
-    clip_blur_rect: clip::BlurRect,
-    clip_blur_drag: Option<BlurDragKind>,
-    clip_blur_grab: (f32, f32),
+    export_open: bool,
+    export_source: Option<PathBuf>,
+    export_title: String,
+    export_player: Option<Player>,
+    export_duration: Option<f64>,
+    export_time: f64,
+    export_playing: bool,
+    export_state_key: u8,
+    export_start: f64,
+    export_end: f64,
+    export_drag: Option<ExportDragKind>,
+    export_loop_guard: bool,
+    export_name: TextEdit,
+    export_format: ExportFormat,
+    export_resolution: ExportResolution,
+    export_folder: Option<PathBuf>,
+    export_job: Option<Arc<ExportJob>>,
+    export_progress: f64,
+    export_notice: Option<String>,
+    export_notice_is_error: bool,
+    export_blur_enabled: bool,
+    export_blur_strength: f32,
+    export_blur_rect: export_clip::BlurRect,
+    export_blur_drag: Option<BlurDragKind>,
+    export_blur_grab: (f32, f32),
 
     map_shared: Arc<MapShared>,
     map_pixels: Pixels,
@@ -305,31 +305,31 @@ impl Default for State {
             about_open: false,
             settings_open: false,
             settings: crate::settings::current(),
-            clip_open: false,
-            clip_source: None,
-            clip_title: String::new(),
-            clip_player: None,
-            clip_duration: None,
-            clip_time: 0.0,
-            clip_playing: false,
-            clip_state_key: 255,
-            clip_start: 0.0,
-            clip_end: 0.0,
-            clip_drag: None,
-            clip_loop_guard: false,
-            clip_name: TextEdit::new(""),
-            clip_format: ExportFormat::Mp4,
-            clip_resolution: ExportResolution::Original,
-            clip_folder: None,
-            clip_export: None,
-            clip_export_progress: 0.0,
-            clip_notice: None,
-            clip_notice_is_error: false,
-            clip_blur_enabled: false,
-            clip_blur_strength: 50.0,
-            clip_blur_rect: clip::BlurRect::DEFAULT,
-            clip_blur_drag: None,
-            clip_blur_grab: (0.0, 0.0),
+            export_open: false,
+            export_source: None,
+            export_title: String::new(),
+            export_player: None,
+            export_duration: None,
+            export_time: 0.0,
+            export_playing: false,
+            export_state_key: 255,
+            export_start: 0.0,
+            export_end: 0.0,
+            export_drag: None,
+            export_loop_guard: false,
+            export_name: TextEdit::new(""),
+            export_format: ExportFormat::Mp4,
+            export_resolution: ExportResolution::Original,
+            export_folder: None,
+            export_job: None,
+            export_progress: 0.0,
+            export_notice: None,
+            export_notice_is_error: false,
+            export_blur_enabled: false,
+            export_blur_strength: 50.0,
+            export_blur_rect: export_clip::BlurRect::DEFAULT,
+            export_blur_drag: None,
+            export_blur_grab: (0.0, 0.0),
             map_shared: MapShared::new(),
             map_pixels: Pixels::new(),
             map_zoom: 16,
@@ -1023,15 +1023,15 @@ impl State {
                 duration,
             );
         }
-        if self.clip_open
-            && let Some(source) = self.clip_source.clone()
-            && self.clip_player.is_some()
+        if self.export_open
+            && let Some(source) = self.export_source.clone()
+            && self.export_player.is_some()
         {
-            let (was_playing, time) = match &self.clip_player {
+            let (was_playing, time) = match &self.export_player {
                 Some(player) => (player.is_playing(), player.time()),
-                None => (false, self.clip_time),
+                None => (false, self.export_time),
             };
-            let time = if time > 0.0 { time } else { self.clip_time };
+            let time = if time > 0.0 { time } else { self.export_time };
             let player = Player::new(crate::mpegts::playback_source(
                 &source,
                 self.preview_quality.uses_substream(),
@@ -1046,11 +1046,11 @@ impl State {
             if was_playing {
                 player.play();
             }
-            self.clip_player = Some(player);
-            self.clip_time = time;
-            self.clip_playing = was_playing;
-            self.clip_state_key = 255;
-            self.clip_loop_guard = false;
+            self.export_player = Some(player);
+            self.export_time = time;
+            self.export_playing = was_playing;
+            self.export_state_key = 255;
+            self.export_loop_guard = false;
         }
     }
 
@@ -1147,9 +1147,9 @@ impl State {
         let _ = tx.open_shared_window(spec);
     }
 
-    fn open_clip_window(&mut self, tx: &mut Tx) {
-        if self.clip_open {
-            tx.focus_window(CLIP_WINDOW_KEY);
+    fn open_export_window(&mut self, tx: &mut Tx) {
+        if self.export_open {
+            tx.focus_window(EXPORT_CLIP_WINDOW_KEY);
             return;
         }
         let Some(root) = self.root.clone() else {
@@ -1176,190 +1176,191 @@ impl State {
         if let Some(waker) = &self.waker {
             player.set_waker(waker.clone());
         }
-        self.clip_open = true;
-        self.clip_source = Some(video_path);
-        self.clip_title = clip.name.clone();
-        self.clip_player = Some(player);
-        self.clip_duration = None;
-        self.clip_time = 0.0;
-        self.clip_playing = false;
-        self.clip_state_key = 255;
-        self.clip_start = 0.0;
-        self.clip_end = 0.0;
-        self.clip_drag = None;
-        self.clip_loop_guard = false;
-        self.clip_name = TextEdit::new(format!("{}-clip", clip.name));
-        self.clip_format = ExportFormat::Mp4;
-        self.clip_resolution = ExportResolution::Original;
-        self.clip_folder = Some(default_export_folder());
-        self.clip_export = None;
-        self.clip_export_progress = 0.0;
-        self.clip_notice = None;
-        self.clip_notice_is_error = false;
-        self.clip_blur_enabled = false;
-        self.clip_blur_strength = 50.0;
-        self.clip_blur_rect = clip::BlurRect::DEFAULT;
-        self.clip_blur_drag = None;
-        self.clip_blur_grab = (0.0, 0.0);
-        let title = format!("Clip video — {}", clip.name);
-        let spec = SharedWindowSpec::new(CLIP_WINDOW_KEY, title, (1120.0, 760.0), clip_view)
-            .min_size((980.0, 700.0))
-            .poll(clip_poll)
-            .on_key(clip_on_key)
-            .on_close(|s: &mut State, _: &mut Tx| s.close_clip_window());
+        self.export_open = true;
+        self.export_source = Some(video_path);
+        self.export_title = clip.name.clone();
+        self.export_player = Some(player);
+        self.export_duration = None;
+        self.export_time = 0.0;
+        self.export_playing = false;
+        self.export_state_key = 255;
+        self.export_start = 0.0;
+        self.export_end = 0.0;
+        self.export_drag = None;
+        self.export_loop_guard = false;
+        self.export_name = TextEdit::new(format!("{}-clip", clip.name));
+        self.export_format = ExportFormat::Mp4;
+        self.export_resolution = ExportResolution::Original;
+        self.export_folder = Some(default_export_folder());
+        self.export_job = None;
+        self.export_progress = 0.0;
+        self.export_notice = None;
+        self.export_notice_is_error = false;
+        self.export_blur_enabled = false;
+        self.export_blur_strength = 50.0;
+        self.export_blur_rect = export_clip::BlurRect::DEFAULT;
+        self.export_blur_drag = None;
+        self.export_blur_grab = (0.0, 0.0);
+        let title = format!("Export clip — {}", clip.name);
+        let spec =
+            SharedWindowSpec::new(EXPORT_CLIP_WINDOW_KEY, title, (1120.0, 760.0), export_view)
+                .min_size((980.0, 700.0))
+                .poll(export_poll)
+                .on_key(export_on_key)
+                .on_close(|s: &mut State, _: &mut Tx| s.close_export_window());
         let _ = tx.open_shared_window(spec);
     }
 
-    fn close_clip_window(&mut self) {
-        self.clip_open = false;
-        self.clip_player = None;
-        self.clip_drag = None;
-        self.clip_blur_drag = None;
-        self.clip_export = None;
-        self.clip_export_progress = 0.0;
+    fn close_export_window(&mut self) {
+        self.export_open = false;
+        self.export_player = None;
+        self.export_drag = None;
+        self.export_blur_drag = None;
+        self.export_job = None;
+        self.export_progress = 0.0;
     }
 
-    fn clip_pick_folder(&mut self, tx: &mut Tx) {
+    fn export_pick_folder(&mut self, tx: &mut Tx) {
         let options = FileDialogOptions {
             title: "Choose export folder".to_string(),
-            directory: self.clip_folder.clone(),
+            directory: self.export_folder.clone(),
             confirm_label: Some("Select".to_string()),
             ..Default::default()
         };
         tx.open_folder(options, |s: &mut State, result, _tx| match result {
-            Ok(Some(path)) => s.clip_folder = Some(path),
+            Ok(Some(path)) => s.export_folder = Some(path),
             Ok(None) => {}
             Err(err) => {
-                s.clip_notice = Some(format!("Could not open the folder dialog: {err}"));
-                s.clip_notice_is_error = true;
+                s.export_notice = Some(format!("Could not open the folder dialog: {err}"));
+                s.export_notice_is_error = true;
             }
         });
     }
 
-    fn clip_toggle_play(&mut self, tx: &mut Tx) {
-        let Some(player) = self.clip_player.clone() else {
+    fn export_toggle_play(&mut self, tx: &mut Tx) {
+        let Some(player) = self.export_player.clone() else {
             return;
         };
         if player.is_playing() {
             player.pause();
         } else {
-            let duration = self.clip_duration.unwrap_or(0.0);
-            let end = if self.clip_end > self.clip_start + 0.05 {
-                self.clip_end
+            let duration = self.export_duration.unwrap_or(0.0);
+            let end = if self.export_end > self.export_start + 0.05 {
+                self.export_end
             } else {
                 duration
             };
-            if end > self.clip_start + 0.05
-                && (self.clip_time < self.clip_start || self.clip_time >= end - 0.02)
+            if end > self.export_start + 0.05
+                && (self.export_time < self.export_start || self.export_time >= end - 0.02)
             {
-                player.seek(self.clip_start);
-                self.clip_time = self.clip_start;
+                player.seek(self.export_start);
+                self.export_time = self.export_start;
             }
-            self.clip_loop_guard = false;
+            self.export_loop_guard = false;
             player.play();
         }
         tx.wake_after(Duration::from_millis(33));
     }
 
-    fn clip_seek_by(&mut self, delta: f64, tx: &mut Tx) {
-        let Some(player) = self.clip_player.clone() else {
+    fn export_seek_by(&mut self, delta: f64, tx: &mut Tx) {
+        let Some(player) = self.export_player.clone() else {
             return;
         };
-        let duration = self.clip_duration.unwrap_or(0.0);
+        let duration = self.export_duration.unwrap_or(0.0);
         if duration <= 0.0 {
             return;
         }
-        let target = (self.clip_time + delta).clamp(0.0, duration);
+        let target = (self.export_time + delta).clamp(0.0, duration);
         player.seek(target);
-        self.clip_time = target;
-        self.clip_loop_guard = false;
+        self.export_time = target;
+        self.export_loop_guard = false;
         tx.wake_after(Duration::from_millis(33));
     }
 
-    fn clip_set_start_here(&mut self) {
-        let duration = self.clip_duration.unwrap_or(0.0);
+    fn export_set_start_here(&mut self) {
+        let duration = self.export_duration.unwrap_or(0.0);
         if duration <= 0.0 {
             return;
         }
-        let end = if self.clip_end > 0.0 {
-            self.clip_end
+        let end = if self.export_end > 0.0 {
+            self.export_end
         } else {
             duration
         };
-        self.clip_start = self.clip_time.clamp(0.0, (end - MIN_CLIP_SEC).max(0.0));
+        self.export_start = self.export_time.clamp(0.0, (end - MIN_EXPORT_SEC).max(0.0));
     }
 
-    fn clip_set_end_here(&mut self) {
-        let duration = self.clip_duration.unwrap_or(0.0);
+    fn export_set_end_here(&mut self) {
+        let duration = self.export_duration.unwrap_or(0.0);
         if duration <= 0.0 {
             return;
         }
-        let min_end = (self.clip_start + MIN_CLIP_SEC).min(duration);
-        self.clip_end = self.clip_time.clamp(min_end, duration);
+        let min_end = (self.export_start + MIN_EXPORT_SEC).min(duration);
+        self.export_end = self.export_time.clamp(min_end, duration);
     }
 
-    fn clip_reset_range(&mut self) {
-        if let Some(duration) = self.clip_duration {
-            self.clip_start = 0.0;
-            self.clip_end = duration;
-            self.clip_loop_guard = false;
+    fn export_reset_range(&mut self) {
+        if let Some(duration) = self.export_duration {
+            self.export_start = 0.0;
+            self.export_end = duration;
+            self.export_loop_guard = false;
         }
     }
 
-    fn clip_fail(&mut self, message: impl Into<String>) {
-        self.clip_notice = Some(message.into());
-        self.clip_notice_is_error = true;
+    fn export_fail(&mut self, message: impl Into<String>) {
+        self.export_notice = Some(message.into());
+        self.export_notice_is_error = true;
     }
 
-    fn start_clip_export(&mut self, tx: &mut Tx) {
-        if self.clip_export.is_some() {
+    fn start_export(&mut self, tx: &mut Tx) {
+        if self.export_job.is_some() {
             return;
         }
-        let Some(source) = self.clip_source.clone() else {
-            self.clip_fail("No video source.");
+        let Some(source) = self.export_source.clone() else {
+            self.export_fail("No video source.");
             return;
         };
-        let Some(duration) = self.clip_duration.filter(|d| *d > 0.0) else {
-            self.clip_fail("Video is still loading.");
+        let Some(duration) = self.export_duration.filter(|d| *d > 0.0) else {
+            self.export_fail("Video is still loading.");
             return;
         };
-        let Some(folder) = self.clip_folder.clone() else {
-            self.clip_fail("Choose an export folder.");
+        let Some(folder) = self.export_folder.clone() else {
+            self.export_fail("Choose an export folder.");
             return;
         };
-        if self.clip_end <= self.clip_start + 0.05 {
-            self.clip_fail("The clip range is too short.");
+        if self.export_end <= self.export_start + 0.05 {
+            self.export_fail("The clip range is too short.");
             return;
         }
-        let format = self.clip_format;
-        let resolution = self.clip_resolution;
-        let output = match clip::export_path(&folder, &self.clip_name.text, format) {
+        let format = self.export_format;
+        let resolution = self.export_resolution;
+        let output = match export_clip::export_path(&folder, &self.export_name.text, format) {
             Ok(path) => path,
             Err(err) => {
-                self.clip_fail(err);
+                self.export_fail(err);
                 return;
             }
         };
-        let end = self.clip_end.min(duration);
+        let end = self.export_end.min(duration);
         let blur = self
-            .clip_blur_enabled
-            .then(|| self.clip_blur_rect.clamped(0.01));
-        let request = clip::ExportRequest {
+            .export_blur_enabled
+            .then(|| self.export_blur_rect.clamped(0.01));
+        let request = export_clip::ExportRequest {
             input: &source,
             output: &output,
-            start: self.clip_start,
+            start: self.export_start,
             end,
             format,
             resolution,
             blur,
-            blur_strength: self.clip_blur_strength,
+            blur_strength: self.export_blur_strength,
         };
-        let args = clip::ffmpeg_args(&request);
-        let job = clip::spawn_export(args, output, end - self.clip_start);
-        self.clip_export = Some(job);
-        self.clip_export_progress = 0.0;
-        self.clip_notice = None;
-        self.clip_notice_is_error = false;
+        let args = export_clip::ffmpeg_args(&request);
+        let job = export_clip::spawn_export(args, output, end - self.export_start);
+        self.export_job = Some(job);
+        self.export_progress = 0.0;
+        self.export_notice = None;
+        self.export_notice_is_error = false;
         tx.wake_after(Duration::from_millis(100));
     }
 
@@ -2736,13 +2737,9 @@ fn center_videos(s: &State, t: &Theme) -> El {
                 player.set_volume((player.volume() + 0.1).clamp(0.0, 1.0));
             }
         }))
-        .child(button(
-            "clip-video",
-            "Clip this video",
-            false,
-            t,
-            |s, tx| s.open_clip_window(tx),
-        ))
+        .child(button("export-clip", "Export clip", true, t, |s, tx| {
+            s.open_export_window(tx)
+        }))
         .child(button(
             "fullscreen-toggle",
             "Full screen",
@@ -3391,10 +3388,10 @@ fn settings_view(s: &State, _cx: &mut Cx<State>) -> El {
         )
 }
 
-fn clip_poll(s: &mut State, _t: f64, tx: &mut Tx) -> bool {
+fn export_poll(s: &mut State, _t: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
     let mut wake = false;
-    if let Some(player) = s.clip_player.clone() {
+    if let Some(player) = s.export_player.clone() {
         let state = player.state();
         let state_key = match &state {
             PlayerState::Loading => 0u8,
@@ -3406,32 +3403,35 @@ fn clip_poll(s: &mut State, _t: f64, tx: &mut Tx) -> bool {
         };
         let playing = player.is_playing();
         let time = player.time();
-        if s.clip_duration.is_none()
+        if s.export_duration.is_none()
             && let Some(duration) = player.duration().filter(|d| *d > 0.0)
         {
-            s.clip_duration = Some(duration);
-            s.clip_end = duration;
-            s.clip_start = s.clip_start.clamp(0.0, duration);
+            s.export_duration = Some(duration);
+            s.export_end = duration;
+            s.export_start = s.export_start.clamp(0.0, duration);
             changed = true;
         }
-        if state_key != s.clip_state_key
-            || (time - s.clip_time).abs() > 1e-4
-            || playing != s.clip_playing
+        if state_key != s.export_state_key
+            || (time - s.export_time).abs() > 1e-4
+            || playing != s.export_playing
         {
-            s.clip_state_key = state_key;
-            s.clip_time = time;
-            s.clip_playing = playing;
+            s.export_state_key = state_key;
+            s.export_time = time;
+            s.export_playing = playing;
             changed = true;
         }
         if playing {
-            if s.clip_end > s.clip_start + 0.05 && time >= s.clip_end - 0.02 && !s.clip_loop_guard {
-                player.seek(s.clip_start);
-                s.clip_time = s.clip_start;
-                s.clip_loop_guard = true;
+            if s.export_end > s.export_start + 0.05
+                && time >= s.export_end - 0.02
+                && !s.export_loop_guard
+            {
+                player.seek(s.export_start);
+                s.export_time = s.export_start;
+                s.export_loop_guard = true;
                 changed = true;
             }
-            if s.clip_loop_guard && time < s.clip_end - 0.1 {
-                s.clip_loop_guard = false;
+            if s.export_loop_guard && time < s.export_end - 0.1 {
+                s.export_loop_guard = false;
             }
             wake = true;
         }
@@ -3439,27 +3439,27 @@ fn clip_poll(s: &mut State, _t: f64, tx: &mut Tx) -> bool {
             wake = true;
         }
     }
-    if let Some(job) = s.clip_export.clone() {
+    if let Some(job) = s.export_job.clone() {
         match job.status() {
             ExportStatus::Running(progress) => {
-                if (progress - s.clip_export_progress).abs() >= 0.005 {
-                    s.clip_export_progress = progress;
+                if (progress - s.export_progress).abs() >= 0.005 {
+                    s.export_progress = progress;
                     changed = true;
                 }
                 wake = true;
             }
             ExportStatus::Done => {
-                s.clip_export = None;
-                s.clip_export_progress = 1.0;
-                s.clip_notice = Some(format!("Exported to {}", job.output.display()));
-                s.clip_notice_is_error = false;
+                s.export_job = None;
+                s.export_progress = 1.0;
+                s.export_notice = Some(format!("Exported to {}", job.output.display()));
+                s.export_notice_is_error = false;
                 changed = true;
             }
             ExportStatus::Failed(err) => {
-                s.clip_export = None;
-                s.clip_export_progress = 0.0;
-                s.clip_notice = Some(format!("Export failed: {err}"));
-                s.clip_notice_is_error = true;
+                s.export_job = None;
+                s.export_progress = 0.0;
+                s.export_notice = Some(format!("Export failed: {err}"));
+                s.export_notice_is_error = true;
                 changed = true;
             }
         }
@@ -3470,62 +3470,62 @@ fn clip_poll(s: &mut State, _t: f64, tx: &mut Tx) -> bool {
     changed
 }
 
-fn clip_on_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
+fn export_on_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     match &event.key {
         Key::Escape => {
             tx.close_window();
             true
         }
         Key::Text(t) if t == " " => {
-            s.clip_toggle_play(tx);
+            s.export_toggle_play(tx);
             true
         }
         Key::Left => {
-            s.clip_seek_by(-1.0, tx);
+            s.export_seek_by(-1.0, tx);
             true
         }
         Key::Right => {
-            s.clip_seek_by(1.0, tx);
+            s.export_seek_by(1.0, tx);
             true
         }
         _ => false,
     }
 }
 
-fn apply_clip_drag(
+fn apply_export_drag(
     s: &mut State,
-    mode: ClipDragKind,
+    mode: ExportDragKind,
     time: f64,
     duration: f64,
     player: &Player,
     fast: bool,
 ) {
     let target = match mode {
-        ClipDragKind::Start => {
-            let max = (s.clip_end - MIN_CLIP_SEC).clamp(0.0, duration);
+        ExportDragKind::Start => {
+            let max = (s.export_end - MIN_EXPORT_SEC).clamp(0.0, duration);
             let value = time.clamp(0.0, max);
-            s.clip_start = value;
+            s.export_start = value;
             value
         }
-        ClipDragKind::End => {
-            let min = (s.clip_start + MIN_CLIP_SEC).clamp(0.0, duration);
+        ExportDragKind::End => {
+            let min = (s.export_start + MIN_EXPORT_SEC).clamp(0.0, duration);
             let value = time.clamp(min, duration);
-            s.clip_end = value;
-            (value - 0.04).max(s.clip_start)
+            s.export_end = value;
+            (value - 0.04).max(s.export_start)
         }
-        ClipDragKind::Playhead => time.clamp(0.0, duration),
+        ExportDragKind::Playhead => time.clamp(0.0, duration),
     };
     if fast {
         player.seek_fast(target);
     } else {
         player.seek(target);
     }
-    s.clip_time = target;
-    s.clip_loop_guard = false;
+    s.export_time = target;
+    s.export_loop_guard = false;
 }
 
-fn clip_timeline(s: &State, t: &Theme) -> El {
-    let duration = s.clip_duration.unwrap_or(0.0).max(0.0);
+fn export_timeline(s: &State, t: &Theme) -> El {
+    let duration = s.export_duration.unwrap_or(0.0).max(0.0);
     let fraction = |value: f64| -> f32 {
         if duration > 0.0 {
             (value / duration).clamp(0.0, 1.0) as f32
@@ -3533,65 +3533,65 @@ fn clip_timeline(s: &State, t: &Theme) -> El {
             0.0
         }
     };
-    let start = fraction(s.clip_start);
-    let end = fraction(s.clip_end);
+    let start = fraction(s.export_start);
+    let end = fraction(s.export_end);
     let selected = (end - start).max(0.0);
-    let playhead = fraction(s.clip_time);
-    el().key("clip-timeline")
+    let playhead = fraction(s.export_time);
+    el().key("export-timeline")
         .role("slider")
         .label("Clip range")
         .w_full()
         .h(44.0)
         .cursor(Cursor::ResizeColumn)
         .on_drag(|s: &mut State, d: &mut Drag, tx: &mut Tx| {
-            let Some(duration) = s.clip_duration.filter(|d| *d > 0.0) else {
+            let Some(duration) = s.export_duration.filter(|d| *d > 0.0) else {
                 return;
             };
             if d.w <= 0.0 {
                 return;
             }
-            let Some(player) = s.clip_player.clone() else {
+            let Some(player) = s.export_player.clone() else {
                 return;
             };
             let time = f64::from((d.x / d.w).clamp(0.0, 1.0)) * duration;
             match d.phase {
                 Phase::Down => {
                     let grab = duration * 14.0 / f64::from(d.w);
-                    let mode = if (time - s.clip_start).abs() <= grab {
-                        ClipDragKind::Start
-                    } else if (time - s.clip_end).abs() <= grab {
-                        ClipDragKind::End
+                    let mode = if (time - s.export_start).abs() <= grab {
+                        ExportDragKind::Start
+                    } else if (time - s.export_end).abs() <= grab {
+                        ExportDragKind::End
                     } else {
-                        ClipDragKind::Playhead
+                        ExportDragKind::Playhead
                     };
-                    s.clip_drag = Some(mode);
+                    s.export_drag = Some(mode);
                     player.pause();
-                    if mode == ClipDragKind::Playhead {
-                        apply_clip_drag(s, mode, time, duration, &player, true);
+                    if mode == ExportDragKind::Playhead {
+                        apply_export_drag(s, mode, time, duration, &player, true);
                     }
                 }
                 Phase::Move => {
-                    if let Some(mode) = s.clip_drag {
-                        apply_clip_drag(s, mode, time, duration, &player, true);
+                    if let Some(mode) = s.export_drag {
+                        apply_export_drag(s, mode, time, duration, &player, true);
                     }
                 }
                 Phase::Up => {
-                    if let Some(mode) = s.clip_drag.take() {
+                    if let Some(mode) = s.export_drag.take() {
                         match mode {
-                            ClipDragKind::Start => {
-                                player.seek(s.clip_start);
-                                s.clip_time = s.clip_start;
+                            ExportDragKind::Start => {
+                                player.seek(s.export_start);
+                                s.export_time = s.export_start;
                             }
-                            ClipDragKind::End => {
-                                let target = (s.clip_end - 0.04).max(s.clip_start);
+                            ExportDragKind::End => {
+                                let target = (s.export_end - 0.04).max(s.export_start);
                                 player.seek(target);
-                                s.clip_time = target;
+                                s.export_time = target;
                             }
-                            ClipDragKind::Playhead => {
-                                apply_clip_drag(s, mode, time, duration, &player, false);
+                            ExportDragKind::Playhead => {
+                                apply_export_drag(s, mode, time, duration, &player, false);
                             }
                         }
-                        s.clip_loop_guard = false;
+                        s.export_loop_guard = false;
                     }
                 }
             }
@@ -3661,11 +3661,11 @@ fn clip_timeline(s: &State, t: &Theme) -> El {
 
 fn apply_blur_drag(s: &mut State, mode: BlurDragKind, px: f32, py: f32) {
     const MIN: f32 = 0.04;
-    let r = s.clip_blur_rect;
+    let r = s.export_blur_rect;
     let next = match mode {
-        BlurDragKind::Move => clip::BlurRect {
-            x: (px - s.clip_blur_grab.0).clamp(0.0, 1.0 - r.w),
-            y: (py - s.clip_blur_grab.1).clamp(0.0, 1.0 - r.h),
+        BlurDragKind::Move => export_clip::BlurRect {
+            x: (px - s.export_blur_grab.0).clamp(0.0, 1.0 - r.w),
+            y: (py - s.export_blur_grab.1).clamp(0.0, 1.0 - r.h),
             w: r.w,
             h: r.h,
         },
@@ -3674,7 +3674,7 @@ fn apply_blur_drag(s: &mut State, mode: BlurDragKind, px: f32, py: f32) {
             let bottom = r.y + r.h;
             let x = px.clamp(0.0, right - MIN);
             let y = py.clamp(0.0, bottom - MIN);
-            clip::BlurRect {
+            export_clip::BlurRect {
                 x,
                 y,
                 w: right - x,
@@ -3686,7 +3686,7 @@ fn apply_blur_drag(s: &mut State, mode: BlurDragKind, px: f32, py: f32) {
             let bottom = r.y + r.h;
             let x = px.clamp(left + MIN, 1.0);
             let y = py.clamp(0.0, bottom - MIN);
-            clip::BlurRect {
+            export_clip::BlurRect {
                 x: left,
                 y,
                 w: x - left,
@@ -3698,7 +3698,7 @@ fn apply_blur_drag(s: &mut State, mode: BlurDragKind, px: f32, py: f32) {
             let top = r.y;
             let x = px.clamp(0.0, right - MIN);
             let y = py.clamp(top + MIN, 1.0);
-            clip::BlurRect {
+            export_clip::BlurRect {
                 x,
                 y: top,
                 w: right - x,
@@ -3710,7 +3710,7 @@ fn apply_blur_drag(s: &mut State, mode: BlurDragKind, px: f32, py: f32) {
             let top = r.y;
             let x = px.clamp(left + MIN, 1.0);
             let y = py.clamp(top + MIN, 1.0);
-            clip::BlurRect {
+            export_clip::BlurRect {
                 x: left,
                 y: top,
                 w: x - left,
@@ -3718,17 +3718,17 @@ fn apply_blur_drag(s: &mut State, mode: BlurDragKind, px: f32, py: f32) {
             }
         }
     };
-    s.clip_blur_rect = next.clamped(MIN);
+    s.export_blur_rect = next.clamped(MIN);
 }
 
-fn clip_blur_overlay(s: &State, video_w: f32, video_h: f32) -> El {
-    let rect = s.clip_blur_rect.clamped(0.01);
+fn export_blur_overlay(s: &State, video_w: f32, video_h: f32) -> El {
+    let rect = s.export_blur_rect.clamped(0.01);
     let rx = rect.x * video_w;
     let ry = rect.y * video_h;
     let rw = rect.w * video_w;
     let rh = rect.h * video_h;
     let mut layer = el()
-        .key("clip-blur-layer")
+        .key("export-blur-layer")
         .absolute(0.0, 0.0)
         .w(video_w)
         .h(video_h)
@@ -3740,7 +3740,7 @@ fn clip_blur_overlay(s: &State, video_w: f32, video_h: f32) -> El {
             }
             let px = (d.x / d.w).clamp(0.0, 1.0);
             let py = (d.y / d.h).clamp(0.0, 1.0);
-            let r = s.clip_blur_rect;
+            let r = s.export_blur_rect;
             let hit_x = 12.0 / d.w;
             let hit_y = 12.0 / d.h;
             match d.phase {
@@ -3755,29 +3755,29 @@ fn clip_blur_overlay(s: &State, video_w: f32, video_h: f32) -> El {
                     {
                         Some(BlurDragKind::Se)
                     } else if px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h {
-                        s.clip_blur_grab = (px - r.x, py - r.y);
+                        s.export_blur_grab = (px - r.x, py - r.y);
                         Some(BlurDragKind::Move)
                     } else {
                         None
                     };
-                    s.clip_blur_drag = mode;
+                    s.export_blur_drag = mode;
                 }
                 Phase::Move => {
-                    if let Some(mode) = s.clip_blur_drag {
+                    if let Some(mode) = s.export_blur_drag {
                         apply_blur_drag(s, mode, px, py);
                         tx.instant();
                     }
                 }
                 Phase::Up => {
-                    s.clip_blur_drag = None;
+                    s.export_blur_drag = None;
                 }
             }
         })
         .child({
-            let strength = (s.clip_blur_strength / 100.0).clamp(0.0, 1.0);
+            let strength = (s.export_blur_strength / 100.0).clamp(0.0, 1.0);
             let sigma = strength * 0.20 * rw.min(rh);
             let mut rect_el = el()
-                .key("clip-blur-rect")
+                .key("export-blur-rect")
                 .absolute(rx, ry)
                 .w(rw)
                 .h(rh)
@@ -3794,10 +3794,10 @@ fn clip_blur_overlay(s: &State, video_w: f32, video_h: f32) -> El {
             )
         });
     for (key, hx, hy) in [
-        ("clip-blur-nw", rx, ry),
-        ("clip-blur-ne", rx + rw, ry),
-        ("clip-blur-sw", rx, ry + rh),
-        ("clip-blur-se", rx + rw, ry + rh),
+        ("export-blur-nw", rx, ry),
+        ("export-blur-ne", rx + rw, ry),
+        ("export-blur-sw", rx, ry + rh),
+        ("export-blur-se", rx + rw, ry + rh),
     ] {
         layer = layer.child(
             el().key(key)
@@ -3812,10 +3812,10 @@ fn clip_blur_overlay(s: &State, video_w: f32, video_h: f32) -> El {
     layer
 }
 
-fn clip_video_view(s: &State, t: &Theme, video_w: f32, video_h: f32) -> El {
-    let Some(player) = &s.clip_player else {
+fn export_video_view(s: &State, t: &Theme, video_w: f32, video_h: f32) -> El {
+    let Some(player) = &s.export_player else {
         return el()
-            .key("clip-window-video")
+            .key("export-window-video")
             .w(video_w)
             .h(video_h)
             .radius(8.0)
@@ -3828,12 +3828,12 @@ fn clip_video_view(s: &State, t: &Theme, video_w: f32, video_h: f32) -> El {
             );
     };
     let mut area = el()
-        .key("clip-window-video")
+        .key("export-window-video")
         .w(video_w)
         .h(video_h)
         .radius(8.0)
         .fill(Color::BLACK)
-        .on_press(|s: &mut State, tx: &mut Tx| s.clip_toggle_play(tx))
+        .on_press(|s: &mut State, tx: &mut Tx| s.export_toggle_play(tx))
         .video(player, SurfaceFit::Fit);
     match player.state() {
         PlayerState::Loading => {
@@ -3865,15 +3865,15 @@ fn clip_video_view(s: &State, t: &Theme, video_w: f32, video_h: f32) -> El {
         }
         _ => {}
     }
-    if s.clip_blur_enabled {
-        area = area.child(clip_blur_overlay(s, video_w, video_h));
+    if s.export_blur_enabled {
+        area = area.child(export_blur_overlay(s, video_w, video_h));
     }
     area
 }
 
-fn clip_blur_slider(s: &State, t: &Theme) -> El {
-    let progress = (s.clip_blur_strength / 100.0).clamp(0.0, 1.0);
-    el().key("clip-blur-strength")
+fn export_blur_slider(s: &State, t: &Theme) -> El {
+    let progress = (s.export_blur_strength / 100.0).clamp(0.0, 1.0);
+    el().key("export-blur-strength")
         .role("slider")
         .label("Blur strength")
         .w_full()
@@ -3883,7 +3883,7 @@ fn clip_blur_slider(s: &State, t: &Theme) -> El {
                 return;
             }
             let fraction = (d.x / d.w).clamp(0.0, 1.0);
-            s.clip_blur_strength = (fraction * 100.0).round().clamp(0.0, 100.0);
+            s.export_blur_strength = (fraction * 100.0).round().clamp(0.0, 100.0);
             tx.instant();
         })
         .child(
@@ -3917,9 +3917,9 @@ fn clip_blur_slider(s: &State, t: &Theme) -> El {
         )
 }
 
-fn clip_export_panel(s: &State, t: &Theme) -> El {
+fn export_panel(s: &State, t: &Theme) -> El {
     let mut panel = col()
-        .key("clip-export-panel")
+        .key("export-panel")
         .w(360.0)
         .h_full()
         .gap(6.0)
@@ -3935,8 +3935,8 @@ fn clip_export_panel(s: &State, t: &Theme) -> El {
                 .color(t.text_secondary),
         )
         .child(
-            text_input(&s.clip_name, type_::BODY)
-                .key("clip-name")
+            text_input(&s.export_name, type_::BODY)
+                .key("export-name")
                 .label("Export file name")
                 .single_line()
                 .w_full()
@@ -3947,9 +3947,9 @@ fn clip_export_panel(s: &State, t: &Theme) -> El {
                 .border(1.0, t.card_border)
                 .color(t.text)
                 .placeholder("clip name", t.text_secondary)
-                .on_edit(|s: &mut State| &mut s.clip_name),
+                .on_edit(|s: &mut State| &mut s.export_name),
         );
-    match clip::export_filename(&s.clip_name.text, s.clip_format) {
+    match export_clip::export_filename(&s.export_name.text, s.export_format) {
         Ok(name) => {
             panel = panel.child(
                 text(format!("Output: {name}"))
@@ -3976,9 +3976,9 @@ fn clip_export_panel(s: &State, t: &Theme) -> El {
         formats = formats.child(segment_button(
             format!("format-{}", format.extension()),
             format.label(),
-            s.clip_format == format,
+            s.export_format == format,
             t,
-            move |s, _| s.clip_format = format,
+            move |s, _| s.export_format = format,
         ));
     }
     panel = panel.child(formats);
@@ -3992,15 +3992,15 @@ fn clip_export_panel(s: &State, t: &Theme) -> El {
         resolutions = resolutions.child(segment_button(
             format!("resolution-{}", resolution.label().to_lowercase()),
             resolution.label(),
-            s.clip_resolution == resolution,
+            s.export_resolution == resolution,
             t,
-            move |s, _| s.clip_resolution = resolution,
+            move |s, _| s.export_resolution = resolution,
         ));
     }
     panel = panel.child(resolutions);
     panel = panel.child(text("Folder").font(type_::SECTION).color(t.text_secondary));
     let folder_text = s
-        .clip_folder
+        .export_folder
         .as_ref()
         .map(|path| path.display().to_string())
         .unwrap_or_else(|| "No folder selected".to_string());
@@ -4014,10 +4014,10 @@ fn clip_export_panel(s: &State, t: &Theme) -> El {
                 .truncate(),
         )
         .child(small_button(
-            "clip-choose-folder",
+            "export-choose-folder",
             "Choose folder…",
             t,
-            |s, tx| s.clip_pick_folder(tx),
+            |s, tx| s.export_pick_folder(tx),
         ));
     panel = panel
         .child(text("Privacy").font(type_::SECTION).color(t.text_secondary))
@@ -4028,14 +4028,14 @@ fn clip_export_panel(s: &State, t: &Theme) -> El {
                 .center_y()
                 .child(text("Blur sensitive info").font(type_::LABEL).color(t.text))
                 .child(toggle_switch(
-                    "clip-blur-toggle",
+                    "export-blur-toggle",
                     "Blur sensitive info",
-                    s.clip_blur_enabled,
+                    s.export_blur_enabled,
                     t,
                     |s| {
-                        s.clip_blur_enabled = !s.clip_blur_enabled;
-                        if !s.clip_blur_enabled {
-                            s.clip_blur_drag = None;
+                        s.export_blur_enabled = !s.export_blur_enabled;
+                        if !s.export_blur_enabled {
+                            s.export_blur_drag = None;
                         }
                     },
                 )),
@@ -4051,14 +4051,14 @@ fn clip_export_panel(s: &State, t: &Theme) -> El {
                         .color(t.text_secondary),
                 )
                 .child(
-                    text(format!("{:.0}%", s.clip_blur_strength))
+                    text(format!("{:.0}%", s.export_blur_strength))
                         .font(type_::MONO_CAPTION)
                         .color(t.text_secondary),
                 ),
         )
-        .child(clip_blur_slider(s, t));
-    if s.clip_export.is_some() {
-        let progress = s.clip_export_progress.clamp(0.0, 1.0) as f32;
+        .child(export_blur_slider(s, t));
+    if s.export_job.is_some() {
+        let progress = s.export_progress.clamp(0.0, 1.0) as f32;
         panel = panel
             .child(
                 text(format!("Exporting… {:.0}%", progress * 100.0))
@@ -4080,9 +4080,9 @@ fn clip_export_panel(s: &State, t: &Theme) -> El {
                     .child(el().grow(1.0 - progress).h(6.0)),
             );
     } else {
-        let enabled = s.clip_duration.unwrap_or(0.0) > 0.0;
+        let enabled = s.export_duration.unwrap_or(0.0) > 0.0;
         let mut export = el()
-            .key("clip-export")
+            .key("export-run")
             .role("button")
             .label("Export clip")
             .w_full()
@@ -4097,7 +4097,7 @@ fn clip_export_panel(s: &State, t: &Theme) -> El {
         if enabled {
             export = export
                 .hover_fill(tok::accent(0, true))
-                .on_press(|s: &mut State, tx: &mut Tx| s.start_clip_export(tx));
+                .on_press(|s: &mut State, tx: &mut Tx| s.start_export(tx));
         } else {
             export = export.aria_disabled(true);
         }
@@ -4109,8 +4109,8 @@ fn clip_export_panel(s: &State, t: &Theme) -> El {
             },
         )));
     }
-    if let Some(notice) = &s.clip_notice {
-        let color = if s.clip_notice_is_error {
+    if let Some(notice) = &s.export_notice {
+        let color = if s.export_notice_is_error {
             tok::accent(3, true)
         } else {
             t.text_secondary
@@ -4126,12 +4126,12 @@ fn clip_export_panel(s: &State, t: &Theme) -> El {
     panel
 }
 
-fn clip_view(s: &State, cx: &mut Cx<State>) -> El {
+fn export_view(s: &State, cx: &mut Cx<State>) -> El {
     let t = tok::theme(true);
     let window_w = cx.window_size().0;
     let left_w = (window_w - 32.0 - 12.0 - 360.0).max(300.0);
     let aspect = s
-        .clip_player
+        .export_player
         .as_ref()
         .and_then(|player| player.natural_size())
         .map(|(w, h)| w as f32 / h as f32)
@@ -4140,12 +4140,12 @@ fn clip_view(s: &State, cx: &mut Cx<State>) -> El {
     let stage_h = 380.0;
     let video_w = (stage_h * aspect).min(left_w);
     let video_h = video_w / aspect;
-    let duration = s.clip_duration.unwrap_or(0.0);
-    let start = s.clip_start.clamp(0.0, duration.max(0.0));
-    let end = s.clip_end.clamp(0.0, duration.max(0.0));
-    let playhead = s.clip_time.clamp(0.0, duration.max(0.0));
+    let duration = s.export_duration.unwrap_or(0.0);
+    let start = s.export_start.clamp(0.0, duration.max(0.0));
+    let end = s.export_end.clamp(0.0, duration.max(0.0));
+    let playhead = s.export_time.clamp(0.0, duration.max(0.0));
     col()
-        .key("clip-root")
+        .key("export-root")
         .w_full()
         .h_full()
         .px(16.0)
@@ -4157,17 +4157,17 @@ fn clip_view(s: &State, cx: &mut Cx<State>) -> El {
                 .w_full()
                 .center_y()
                 .gap(10.0)
-                .child(text("Clip video").font(type_::TITLE).color(t.text))
+                .child(text("Export clip").font(type_::TITLE).color(t.text))
                 .child(
-                    text(s.clip_title.clone())
+                    text(s.export_title.clone())
                         .font(type_::SECTION)
                         .color(t.text_secondary)
                         .max_lines(1)
                         .truncate()
                         .grow(1.0),
                 )
-                .child(preview_quality_switch(s, &t, "clip-preview"))
-                .child(button("clip-close", "Close", false, &t, |_, tx| {
+                .child(preview_quality_switch(s, &t, "export-preview"))
+                .child(button("export-close", "Close", false, &t, |_, tx| {
                     tx.close_window()
                 })),
         )
@@ -4185,16 +4185,16 @@ fn clip_view(s: &State, cx: &mut Cx<State>) -> El {
                         .gap(8.0)
                         .child(
                             row()
-                                .key("clip-video-stage")
+                                .key("export-clip-stage")
                                 .w_full()
                                 .h(stage_h)
                                 .center()
-                                .child(clip_video_view(s, &t, video_w, video_h)),
+                                .child(export_video_view(s, &t, video_w, video_h)),
                         )
-                        .child(clip_timeline(s, &t))
+                        .child(export_timeline(s, &t))
                         .child(
                             row()
-                                .key("clip-times")
+                                .key("export-times")
                                 .w_full()
                                 .justify_between()
                                 .center_y()
@@ -4220,30 +4220,33 @@ fn clip_view(s: &State, cx: &mut Cx<State>) -> El {
                         )
                         .child(
                             row()
-                                .key("clip-preview-controls")
+                                .key("export-preview-controls")
                                 .w_full()
                                 .gap(8.0)
                                 .center_y()
                                 .child(button(
-                                    "clip-preview-play",
-                                    if s.clip_playing {
+                                    "export-preview-play",
+                                    if s.export_playing {
                                         "Pause preview"
                                     } else {
                                         "Play preview"
                                     },
-                                    s.clip_playing,
+                                    s.export_playing,
                                     &t,
-                                    |s, tx| s.clip_toggle_play(tx),
+                                    |s, tx| s.export_toggle_play(tx),
                                 ))
-                                .child(small_button("clip-set-start", "Set start", &t, |s, _| {
-                                    s.clip_set_start_here()
+                                .child(small_button("export-set-start", "Set start", &t, |s, _| {
+                                    s.export_set_start_here()
                                 }))
-                                .child(small_button("clip-set-end", "Set end", &t, |s, _| {
-                                    s.clip_set_end_here()
+                                .child(small_button("export-set-end", "Set end", &t, |s, _| {
+                                    s.export_set_end_here()
                                 }))
-                                .child(small_button("clip-full-range", "Full clip", &t, |s, _| {
-                                    s.clip_reset_range()
-                                }))
+                                .child(small_button(
+                                    "export-full-range",
+                                    "Full clip",
+                                    &t,
+                                    |s, _| s.export_reset_range(),
+                                ))
                                 .child(el().grow(1.0))
                                 .child(
                                     text("Drag handles to trim")
@@ -4252,7 +4255,7 @@ fn clip_view(s: &State, cx: &mut Cx<State>) -> El {
                                 ),
                         ),
                 )
-                .child(clip_export_panel(s, &t)),
+                .child(export_panel(s, &t)),
         )
 }
 
@@ -4506,72 +4509,72 @@ mod tests {
     }
 
     #[test]
-    fn clip_window_opens_with_selected_clip_and_closes() {
+    fn export_window_opens_with_selected_clip_and_closes() {
         let mut s = State::default();
         s.open_root(card_root());
         let mut tx = Tx::default();
         let selected = s.selected_video.clone().unwrap();
-        s.open_clip_window(&mut tx);
-        assert!(s.clip_open);
-        assert_eq!(s.clip_title, selected.name);
-        assert_eq!(s.clip_format, ExportFormat::Mp4);
-        assert_eq!(s.clip_resolution, ExportResolution::Original);
-        assert!(s.clip_source.as_ref().is_some_and(|path| path.is_file()));
-        assert!(s.clip_player.is_some());
-        assert!(s.clip_name.text.ends_with("-clip"));
-        s.close_clip_window();
-        assert!(!s.clip_open);
-        assert!(s.clip_player.is_none());
+        s.open_export_window(&mut tx);
+        assert!(s.export_open);
+        assert_eq!(s.export_title, selected.name);
+        assert_eq!(s.export_format, ExportFormat::Mp4);
+        assert_eq!(s.export_resolution, ExportResolution::Original);
+        assert!(s.export_source.as_ref().is_some_and(|path| path.is_file()));
+        assert!(s.export_player.is_some());
+        assert!(s.export_name.text.ends_with("-clip"));
+        s.close_export_window();
+        assert!(!s.export_open);
+        assert!(s.export_player.is_none());
     }
 
     #[test]
-    fn clip_range_setters_keep_start_before_end() {
+    fn export_range_setters_keep_start_before_end() {
         let mut s = State {
-            clip_duration: Some(60.0),
-            clip_end: 60.0,
-            clip_time: 30.0,
+            export_duration: Some(60.0),
+            export_end: 60.0,
+            export_time: 30.0,
             ..State::default()
         };
-        s.clip_set_start_here();
-        assert_eq!(s.clip_start, 30.0);
-        s.clip_time = 5.0;
-        s.clip_set_end_here();
-        assert_eq!(s.clip_end, 30.2);
-        s.clip_time = 59.0;
-        s.clip_set_start_here();
-        assert_eq!(s.clip_start, 30.0);
-        s.clip_reset_range();
-        assert_eq!(s.clip_start, 0.0);
-        assert_eq!(s.clip_end, 60.0);
+        s.export_set_start_here();
+        assert_eq!(s.export_start, 30.0);
+        s.export_time = 5.0;
+        s.export_set_end_here();
+        assert_eq!(s.export_end, 30.2);
+        s.export_time = 59.0;
+        s.export_set_start_here();
+        assert_eq!(s.export_start, 30.0);
+        s.export_reset_range();
+        assert_eq!(s.export_start, 0.0);
+        assert_eq!(s.export_end, 60.0);
     }
 
     #[test]
     fn blur_rect_drag_moves_and_resizes_within_video() {
         let mut s = State {
-            clip_blur_rect: clip::BlurRect {
+            export_blur_rect: export_clip::BlurRect {
                 x: 0.2,
                 y: 0.2,
                 w: 0.3,
                 h: 0.2,
             },
-            clip_blur_grab: (0.1, 0.1),
+            export_blur_grab: (0.1, 0.1),
             ..State::default()
         };
         apply_blur_drag(&mut s, BlurDragKind::Move, 1.5, 1.5);
-        assert!((s.clip_blur_rect.x - 0.7).abs() < 1e-4);
-        assert!((s.clip_blur_rect.y - 0.8).abs() < 1e-4);
+        assert!((s.export_blur_rect.x - 0.7).abs() < 1e-4);
+        assert!((s.export_blur_rect.y - 0.8).abs() < 1e-4);
         apply_blur_drag(&mut s, BlurDragKind::Nw, 0.1, 0.1);
-        assert!((s.clip_blur_rect.x - 0.1).abs() < 1e-4);
-        assert!((s.clip_blur_rect.y - 0.1).abs() < 1e-4);
-        assert!((s.clip_blur_rect.w - 0.9).abs() < 1e-4);
-        assert!((s.clip_blur_rect.h - 0.9).abs() < 1e-4);
+        assert!((s.export_blur_rect.x - 0.1).abs() < 1e-4);
+        assert!((s.export_blur_rect.y - 0.1).abs() < 1e-4);
+        assert!((s.export_blur_rect.w - 0.9).abs() < 1e-4);
+        assert!((s.export_blur_rect.h - 0.9).abs() < 1e-4);
         apply_blur_drag(&mut s, BlurDragKind::Se, 0.5, 0.5);
-        assert!((s.clip_blur_rect.w - 0.4).abs() < 1e-4);
-        assert!((s.clip_blur_rect.h - 0.4).abs() < 1e-4);
+        assert!((s.export_blur_rect.w - 0.4).abs() < 1e-4);
+        assert!((s.export_blur_rect.h - 0.4).abs() < 1e-4);
         apply_blur_drag(&mut s, BlurDragKind::Ne, 0.7, 0.05);
-        assert!((s.clip_blur_rect.y - 0.05).abs() < 1e-4);
-        assert!((s.clip_blur_rect.h - 0.45).abs() < 1e-4);
-        assert!((s.clip_blur_rect.x - 0.1).abs() < 0.001);
+        assert!((s.export_blur_rect.y - 0.05).abs() < 1e-4);
+        assert!((s.export_blur_rect.h - 0.45).abs() < 1e-4);
+        assert!((s.export_blur_rect.x - 0.1).abs() < 0.001);
     }
 
     #[test]
