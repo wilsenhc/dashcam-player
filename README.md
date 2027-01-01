@@ -13,11 +13,17 @@ It may work with other dashcam brands that use the same card layout, but that is
 - Filters: date dropdown, Event (Saved) only, and timelapse `[TLP]` (All / Hide / Only).
 - Single player with Previous/Next, Front (CH1) / Back (CH2) switch, seek bar, mute/volume,
   resizable video area, and full screen (F11; Esc exits).
+- Preview quality switch: **540p (fast)** sub-stream by default, or **Full** quality; a Settings
+  window toggles hardware HEVC decoding (VA-API/NVDEC) for Full preview.
 - Telemetry panel from the clip's `.NMEA` file: time, speed, heading, position, altitude,
   satellites, fix quality/HDOP.
 - OpenStreetMap map with the clip's track and moving position marker (tiles cached locally).
 - About window with the app icon, name, version, description and links to GitHub, contributors,
   issues and license.
+- **Export clip** window with a timeline (drag Start/End handles), preview playback, and
+  export to MP4, MKV or WMV at Original, 1440p, 1080p, 720p or 480p using external `ffmpeg`.
+  Includes a privacy blur toggle with a draggable/resizable region and adjustable strength
+  (default 50%).
 - Local-first: no accounts, no cloud services; everything runs on your machine.
 
 ## Tested dashcams
@@ -38,8 +44,13 @@ manual run to attach the artifacts to an existing release.
 - `.exe` installer for Windows (untested)
 
 The Linux desktop is the primary, tested platform. macOS and Windows packages are built from the
-same Rune app but have not been tested yet. The `.deb` declares the GStreamer packages as
-dependencies; the AppImage still needs them installed on the system.
+same Rune app but have not been tested yet. The `.deb` declares the GStreamer and ffmpeg packages
+as dependencies; the AppImage still needs them installed on the system.
+
+**External dependency:** the **Export clip** feature requires `ffmpeg` on `PATH`. `ffmpeg` is
+not linked into or bundled with the app binary. The `.deb` installs it as a package dependency;
+the `.AppImage`, `.dmg` and `.exe` require a separate `ffmpeg` installation. Preview playback and
+the rest of the app do not use `ffmpeg`.
 
 To build Linux packages locally, install the pinned Rune CLI and run `rune bundle`:
 
@@ -52,10 +63,12 @@ rune bundle --format deb --format appimage
 
 - Linux desktop (Wayland or X11)
 - Rust toolchain (edition 2024)
-- GStreamer runtime with MPEG-TS support:
+- GStreamer runtime with MPEG-TS support
+- `ffmpeg` on `PATH` — external dependency for **Export clip** only; it is not bundled
+  with the app:
 
   ```sh
-  sudo apt install gstreamer1.0-plugins-bad gstreamer1.0-libav
+  sudo apt install gstreamer1.0-plugins-bad gstreamer1.0-libav ffmpeg
   ```
 
 ## Run

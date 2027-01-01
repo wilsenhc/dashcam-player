@@ -27,5 +27,6 @@ depends = [
   "gstreamer1.0-plugins-base",
   "gstreamer1.0-plugins-bad",
   "gstreamer1.0-libav",
+  "ffmpeg",
 ]
 recommends = ["gstreamer1.0-plugins-good", "libx11-6"]

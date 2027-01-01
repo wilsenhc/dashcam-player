@@ -25,15 +25,15 @@ impl CliError {
 }
 
 fn main() {
+    dashcam_player::tune_allocator();
     #[cfg(target_os = "windows")]
     windows_installer::run();
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.is_empty() {
-        dashcam_player::ui::run();
-        return;
-    }
-    if args[0].starts_with('-') && args[0] != "--help" {
-        // Rune's headless flags (--snap, --tree, --script, ...) start the GUI runtime.
+    if args.is_empty() || (args[0].starts_with('-') && args[0] != "--help") {
+        // Rune's headless flags (--snap, --tree, --script, ...) also start the GUI runtime.
+        let settings = dashcam_player::settings::load();
+        dashcam_player::gst::configure_ranks(settings.hardware_hevc);
+        dashcam_player::settings::install(settings);
         dashcam_player::ui::run();
         return;
     }

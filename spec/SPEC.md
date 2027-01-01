@@ -91,6 +91,29 @@ selection, and shows the clip's NMEA telemetry and position on a single OpenStre
   git metadata), short description, and link rows (GitHub repository, contributors, issues, MIT
   license) plus a Rust/Rune credit.
   Clicking About while it is open focuses the existing window; Esc closes it.
+- **Export clip window**: the **Export clip** button in the Videos controls opens a separate
+  window for the selected clip, pausing the main player. It contains a preview player and a
+  draggable timeline with Start/End handles and a playhead (click/drag the timeline or use
+  Set start / Set end / Full clip; handles clamp so the range stays at least 0.2 s). Play preview
+  loops playback inside the selected range; Space/Left/Right control preview; Esc or Close closes
+  the window and stops preview. The Export panel has a file name field, format (MP4, MKV, WMV),
+  resolution (Original, 1440p, 1080p, 720p, 480p) and folder picker (default `~/Videos`).
+  A **Blur sensitive info** toggle (default off) with a **Blur strength** slider (0–100%, default
+  50%) controls a privacy blur: enabling it overlays a draggable, corner-resizable rectangle above
+  the preview video (normalized to the video frame; default covers the lower-left telemetry area,
+  minimum 4% of each dimension), with a `Blur` label and corner handles; the rectangle uses Rune
+  backdrop blur scaled to the strength so the preview shows the blurred video beneath it.
+  Exporting requires external `ffmpeg` on `PATH` (not linked or bundled with the app; the `.deb`
+  declares it as a package dependency, other packages need it installed separately) and runs it
+  in the background with progress: MP4/MKV use H.264 (`libx264`, CRF 20,
+  `veryfast`) + AAC; WMV uses `wmv2` + `wmav2`; non-Original resolutions scale height with
+  `scale=-2:<height>`; input video stream 0 and optional audio stream 0 are trimmed with `-ss` and
+  `-t`. When blur is enabled, a `filter_complex` splits the (scaled) video, crops the normalized
+  rectangle (`crop=w=iw*W:h=ih*H:x=iw*X:y=ih*Y`), blurs the crop with
+  `boxblur=luma_radius=max(1\,min(h\,w)*strength*0.2):luma_power=2`, and overlays it back at the
+  same position (`overlay=x=W*X:y=H*Y:shortest=1`), mapping `[v]` as the output video. Existing
+  output files are not overwritten; invalid names, missing folders, and missing external `ffmpeg`
+  are reported in the window.
 - **Position mapping**: playback position `t` of duration `d` maps to NMEA index
   `t / d * (n - 1)`, linearly interpolated between neighboring fixes (same approach as Pelsee's
   player, independent of the clock offset between filename and UTC). At end of clip the last fix
@@ -141,11 +164,13 @@ selection, and shows the clip's NMEA telemetry and position on a single OpenStre
 - Missing GStreamer MPEG-TS decoder at runtime: player shows an error message, app does not crash.
 - Offline tile fetch: keep cached tiles, show blank tiles + "offline" note; never block playback.
 - Missing other-channel clip on toggle: keep current playback untouched, show unavailable note.
+- Missing external `ffmpeg` or failed export: the Export clip window shows an error message; the app does
+  not crash.
 
 ## Out of scope
 
 - Tested Windows/macOS support (packages are built on CI but untested; USB detection is Linux-only).
-- Photo editing/export, event bookmarks, clip export/merge, TS→MP4 conversion.
+- Photo editing/export, event bookmarks, merging clips, broader video editing, routing.
 - Map providers other than OpenStreetMap; search, routing, turn-by-turn.
 - Multi-camera simultaneous playback, thumbnail filmstrips, multi-window.
 - Editing files on the card; any cloud service; accounts.
